@@ -20,7 +20,7 @@ In a single batch everything goes to the one product, so all the shares are 1; i
 parti-gyle they split (see [A parti-gyle](@ref)).
 
 [`attribution`](@ref)`(res, q, product)` gives the share of every node: the fraction of
-its contents that goes into making the product, following the liquor, with what is left
+its contents that goes into making the product, following the liquid, with what is left
 behind (spent grain, trub, yeast cake) allocated to the products it serves.
 
 ```@example prov

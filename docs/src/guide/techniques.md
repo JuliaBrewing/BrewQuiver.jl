@@ -26,7 +26,7 @@ connect!(q, :mash => :protein_rest, MashRest(temperature = 52u"°C", time = 15u"
 connect!(q, [:protein_rest, :infusion] => :sacch)
 connect!(q, :sacch => :mashout, MashRest(temperature = 66u"°C", time = 60u"minute"))
 res = brew(q)
-(res[:sacch].liquor.temperature, res[:mashout].liquor.temperature, gravity(res[:mashout]))
+(res[:sacch].liquid.temperature, res[:mashout].liquid.temperature, gravity(res[:mashout]))
 ```
 
 The infusion brings the mash to the temperature of the mixture; the rest then holds it at
@@ -50,7 +50,7 @@ connect!(q, :rested => :remaining)
 connect!(q, :decoction => :boiled, Boil(time = 15u"minute"))
 connect!(q, [:remaining, :boiled] => :sacch)
 connect!(q, :sacch => :done, MashRest(temperature = 66u"°C", time = 45u"minute"))
-brew(q)[:sacch].liquor.temperature
+brew(q)[:sacch].liquid.temperature
 ```
 
 The boil of a decoction evaporates little (10%/hr, `BrewQuiver.DECOCTION_EVAPORATION`, when
@@ -114,7 +114,7 @@ res = brew(q)
 - **Fly sparging** is a sparge with drains in between, or a single drain of the grain bed
   that receives the sparge water: the quiver does not model the gradient, only the
   balance of what goes in and out.
-- A **double mash** drains the wort of a mash into another mash, as its strike liquor.
+- A **double mash** drains the wort of a mash into another mash, as its strike liquid.
 
 ## Carbonation
 

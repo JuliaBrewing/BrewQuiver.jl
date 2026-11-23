@@ -27,7 +27,7 @@ apparent attenuation.
 
 ## The lots
 
-The **lots** are the sources of the quiver: an ingredient with its amount, or a liquor.
+The **lots** are the sources of the quiver: an ingredient with its amount, or a liquid.
 
 ```@example single
 q = Quiver()

@@ -51,7 +51,7 @@ released_nothing() = _released(0.0u"kg", 0.0u"kg")
 """
     Transfer(amount = nothing; remaining = nothing, at = nothing, duration = 0u"minute")
 
-Moves a uniform part of the contents of a node: a volume (of the liquor), a mass, a fraction
+Moves a uniform part of the contents of a node: a volume (of the liquid), a mass, a fraction
 (a percentage or a plain number from 0 to 1), or `nothing` for what is left by the other
 arrows (shared equally among the transfers of the rest).
 
@@ -122,7 +122,7 @@ Drain(; absorption = nothing, retain = nothing, duration = nothing, hop_absorpti
           _maybe(x -> uconvert(u"L/kg", float(x)), hop_absorption))
 
 # the mass of hops in `c`, fresh or spent
-_hops(c::Contents) = sum((s isa Portion{Hop, KgQ} ? s.amount : s isa HopMatter ? s.mass : 0.0u"kg"
+_hops(c::Contents) = sum((s isa Addition{Hop, KgQ} ? s.amount : s isa HopMatter ? s.mass : 0.0u"kg"
                           for s in c.solids); init = 0.0u"kg")
 
 const DEFAULT_ABSORPTION = 1.0u"L/kg"
@@ -142,25 +142,25 @@ function _drain(d::Drain, c::Contents, eq)
         "not enough liquid to drain: $(round(u"L", v; digits = 2)) available, " *
         "$(round(u"L", kept; digits = 2)) retained by the grain and the vessel"))
     f = iszero(v) ? 0.0 : 1 - float(uconvert(NoUnits, kept / v))
-    return Contents(f * c.liquor), Contents((1 - f) * c.liquor, c.solids)
+    return Contents(f * c.liquid), Contents((1 - f) * c.liquid, c.solids)
 end
 
 # Dissolution of fermentables: their moisture joins the water, the fraction `conversion`
 # of their potential extract dissolves, with their color (lb × °L), and the rest is residue.
-function _dissolve(p::Portion{Fermentable, KgQ}, conversion)
+function _dissolve(p::Addition{Fermentable, KgQ}, conversion)
     f, m = p.ingredient, p.amount
     e = conversion * potential_extract(m, f.yield; moisture = f.moisture)
     w = m * f.moisture
-    l = Liquor(; water = w, extract = e, color = ustrip(u"lb", m) * ustrip(u"°L", f.color))
+    l = Liquid(; water = w, extract = e, color = ustrip(u"lb", m) * ustrip(u"°L", f.color))
     return l, Residue(m - w - e, grist(p))
 end
 
-# dissolve the solids for which `which(portion)` holds; returns the new contents
+# dissolve the solids for which `which(addition)` holds; returns the new contents
 function _dissolve(c::Contents, conversion, which)
-    l = c.liquor
+    l = c.liquid
     rest = AbstractSolid[]
     for s in c.solids
-        if s isa Portion{Fermentable, KgQ} && which(s.ingredient)
+        if s isa Addition{Fermentable, KgQ} && which(s.ingredient)
             dl, r = _dissolve(s, conversion)
             l += dl
             push!(rest, r)
@@ -178,7 +178,7 @@ _temperature(t) = uconvert(u"°C", float(t))
     MashRest(; temperature = 67u"°C", time = 60u"minute", conversion = 95u"percent")
 
 A mash rest: the grain in the node gives the fraction `conversion` of its potential extract
-(and its moisture and color) to the liquor, at `temperature`, leaving its [`Residue`](@ref),
+(and its moisture and color) to the liquid, at `temperature`, leaving its [`Residue`](@ref),
 the spent grain. Soluble fermentables dissolve completely.
 """
 struct MashRest <: AbstractTransformation
@@ -240,18 +240,18 @@ end
 function transform(b::Boil, c::Contents, models)
     eq = models.gravity
     c = _dissolve_soluble(c)
-    before = c.liquor
+    before = c.liquid
     rate = something(b.evaporation, DEFAULT_EVAPORATION)
     # (never more than the water there is)
     evaporated = min(_kg(evaporated_volume(volume(before; eq), rate, b.time)), before.water)
-    after = Liquor(before.water - evaporated, before.extract, before.alcohol, before.isoalpha,
+    after = Liquid(before.water - evaporated, before.extract, before.alcohol, before.isoalpha,
                    before.color, 0.0u"g", 100.0u"°C", before.minerals)
     gavg = (gravity(before; eq) + gravity(after; eq)) / 2
     isoalpha = 0.0u"mg"
     rest = AbstractSolid[]
     f = iszero(b.stand) ? 0.0 : isomerization_factor(b.stand_temperature)
     for s in c.solids
-        if s isa Portion{Hop, KgQ}
+        if s isa Addition{Hop, KgQ}
             h = s.ingredient
             boil, stand = _boil_times(s.timing, b)
             iso = isomerized_alpha_acids(models.bitterness, s.amount, h.alpha, gavg,
@@ -262,7 +262,7 @@ function transform(b::Boil, c::Contents, models)
             push!(rest, s)
         end
     end
-    after += Liquor(; isoalpha, temperature = 100u"°C")
+    after += Liquid(; isoalpha, temperature = 100u"°C")
     iszero(b.stand) || (after = with_temperature(after, b.stand_temperature))
     return Contents(after, rest), _released(evaporated, before.co2)
 end
@@ -307,7 +307,7 @@ Ferment(; temperature = 20u"°C", time = 14u"d", attenuation = nothing) =
 function transform(f::Ferment, c::Contents, models)
     eq = models.gravity
     c = _dissolve_soluble(c)
-    cultures = [s for s in c.solids if s isa Portion{Culture}]
+    cultures = [s for s in c.solids if s isa Addition{Culture}]
     attenuation = if f.attenuation !== nothing
         f.attenuation
     elseif !isempty(cultures)
@@ -316,7 +316,7 @@ function transform(f::Ferment, c::Contents, models)
         throw(ArgumentError("there is no culture to ferment; transfer one or give the " *
                             "`attenuation`"))
     end
-    l = c.liquor
+    l = c.liquid
     oe, _, _ = _extracts(l)
     ae = (1 - attenuation) * oe
     r = (0.1808oe + 0.8192ae) / 100              # target real extract, as a mass fraction
@@ -324,14 +324,14 @@ function transform(f::Ferment, c::Contents, models)
     Δe = max(0.0, (e - r * m) / (1 - r * 1.0665 / 2.0665)) * u"kg"
     produced = uconvert(u"g", 0.9565 / 2.0665 * Δe)
     grown = 0.11 / 2.0665 * Δe
-    fermented = Liquor(l.water, l.extract - Δe, l.alcohol + Δe / 2.0665, l.isoalpha, l.color,
+    fermented = Liquid(l.water, l.extract - Δe, l.alcohol + Δe / 2.0665, l.isoalpha, l.color,
                        0.0u"g", f.temperature, l.minerals)
     residual = uconvert(u"g", ustrip(u"vols", residual_co2(f.temperature)) * CO2_PER_VOLS *
                               volume(fermented; eq))
     co2 = min(residual, l.co2 + produced)
-    fermented = Liquor(fermented.water, fermented.extract, fermented.alcohol, fermented.isoalpha,
+    fermented = Liquid(fermented.water, fermented.extract, fermented.alcohol, fermented.isoalpha,
                        fermented.color, co2, f.temperature, fermented.minerals)
-    rest = AbstractSolid[s isa Portion{Culture} ? YeastCake(solid_mass(s)) : s for s in c.solids]
+    rest = AbstractSolid[s isa Addition{Culture} ? YeastCake(solid_mass(s)) : s for s in c.solids]
     push!(rest, YeastCake(grown))
     return Contents(fermented, rest), _released(0.0u"kg", l.co2 + produced - co2)
 end
@@ -353,19 +353,19 @@ end
 Prime(; sugar::AbstractPrimingSugar = CornSugar(), time = 14u"d") =
     Prime(sugar, uconvert(u"d", float(time)))
 
-function _prime(l::Liquor, s::KgQ, sugar)
+function _prime(l::Liquid, s::KgQ, sugar)
     co2 = uconvert(u"g", co2_yield(sugar) * s)
     alcohol = uconvert(u"kg", ETHANOL_PER_CO2 * co2)
     water = s - alcohol - uconvert(u"kg", co2)
-    return Liquor(l.water + water, l.extract, l.alcohol + alcohol, l.isoalpha, l.color,
+    return Liquid(l.water + water, l.extract, l.alcohol + alcohol, l.isoalpha, l.color,
                   l.co2 + co2, l.temperature, l.minerals)
 end
 
 function transform(p::Prime, c::Contents, models)
-    sugars = [s for s in c.solids if s isa Portion{Fermentable, KgQ} && soluble(s.ingredient)]
+    sugars = [s for s in c.solids if s isa Addition{Fermentable, KgQ} && soluble(s.ingredient)]
     s = sum(solid_mass, sugars; init = 0.0u"kg")
     rest = AbstractSolid[x for x in c.solids if !any(y -> y === x, sugars)]
-    return Contents(_prime(c.liquor, s, p.sugar), rest), released_nothing()
+    return Contents(_prime(c.liquid, s, p.sugar), rest), released_nothing()
 end
 
 """
@@ -378,7 +378,7 @@ due to the ethanol and water produced.
 function priming_mass(c::Contents, carbonation; sugar::AbstractPrimingSugar = CornSugar(),
                       eq = DEFAULT_MODELS.gravity)
     target = ustrip(u"vols", carbonation) * CO2_PER_VOLS
-    l, s = c.liquor, 0.0u"kg"
+    l, s = c.liquid, 0.0u"kg"
     for _ in 1:50
         needed = uconvert(u"g", target * volume(_prime(l, s, sugar); eq)) - l.co2
         new = max(0.0u"kg", uconvert(u"kg", needed / co2_yield(sugar)))
@@ -403,11 +403,11 @@ Carbonate(level::Unitful.Quantity; time = 2u"d") =
     Carbonate(uconvert(u"vols", float(level)), uconvert(u"d", float(time)))
 
 function transform(k::Carbonate, c::Contents, models)
-    l = c.liquor
+    l = c.liquid
     target = uconvert(u"g", ustrip(u"vols", k.carbonation) * CO2_PER_VOLS *
                             volume(l; eq = models.gravity))
     added = max(0.0u"g", target - l.co2)
-    l = Liquor(l.water, l.extract, l.alcohol, l.isoalpha, l.color, l.co2 + added, l.temperature,
+    l = Liquid(l.water, l.extract, l.alcohol, l.isoalpha, l.color, l.co2 + added, l.temperature,
                l.minerals)
     return Contents(l, c.solids), _released(0.0u"kg", -added)
 end

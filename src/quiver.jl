@@ -107,16 +107,16 @@ _set!(q::Quiver, label::Symbol, n::Node) =
     (haskey(q, label) || (q.rank[label] = (q.added[] += 1)); q.graph[label] = n; q)
 
 _contents(x::Contents) = x
-_contents(x::Liquor) = Contents(x)
+_contents(x::Liquid) = Contents(x)
 _contents(x::Pair{<:AbstractIngredient}) = Contents(x)
-_contents(x) = throw(ArgumentError("the initial contents of a node are `Contents`, a liquor " *
+_contents(x) = throw(ArgumentError("the initial contents of a node are `Contents`, a liquid " *
                                    "or `ingredient => amount`, not $x"))
 
 """
     add!(q::Quiver, label, initial; vessel = nothing)
     add!(q::Quiver, labels::Symbol...; vessel = nothing)
 
-Adds to `q` a node with `initial` contents (a lot: a liquor such as `water(16u"L")`, or
+Adds to `q` a node with `initial` contents (a lot: a liquid such as `water(16u"L")`, or
 `ingredient => amount`), or empty nodes, to be filled by arrows, with the given `labels`.
 They are in `vessel`, if given.
 """
