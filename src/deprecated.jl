@@ -10,7 +10,7 @@ function write_beerjson(args...; kwargs...)
     return BJ.writejson(args...; kwargs...)
 end
 
-# `Liquor` and `Portion` were renamed `Liquid` and `Addition` (version 0.0.15): "liquor" is the
+# `Liquor` and `Portion` were renamed `Liquid` and `Addition`: "liquor" is the
 # brewing water for brewers, and BeerJSON calls an ingredient added to a recipe an addition
 Base.@deprecate_binding Liquor Liquid
 Base.@deprecate_binding Portion Addition
