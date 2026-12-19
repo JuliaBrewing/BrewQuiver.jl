@@ -1292,4 +1292,184 @@ end
 end
 
 
+
+# Composition: brewing a quiver in parts, or an equivalent quiver, gives the same brew; the
+# contents form a commutative monoid under mixing, on which splitting distributes
+
+# the quiver `build()` brewed in two parts, cut at the node `n`: the upstream part (without
+# what is downstream of `n`) gives the contents of `n`, which are the initial contents of `n`
+# in the downstream part. There, the nodes that only lead to `n` are removed, and the arrows
+# from the others into `n` go to a sink, so that they still split their contents the same way
+function brew_cut(build, n)
+    up = build()
+    for d in reverse(descendants(up, n))
+        d == n || remove!(up, d)
+    end
+    c = brew(up)[n]
+    down = build()
+    below = Set(descendants(down, n))
+    above = [a for a in nodes(down) if a ∉ below && n in descendants(down, a)]
+    add!(down, :cut_sink)
+    for a in above
+        if all(d -> d in below || n in descendants(down, d), descendants(down, a))
+            remove!(down, a)                                   # it only leads to `n`
+        elseif n in successors(down, a)
+            moved = copy(down[a => n])
+            disconnect!(down, a => n)
+            foreach(arrow -> connect!(down, a => :cut_sink, arrow), moved)
+        end
+    end
+    down[n] = c
+    return brew(down), down
+end
+
+# the same brew on the nodes of `q`
+samenodes(res, r2, labels) = all(r2[n] ≈ res[n] for n in labels)
+
+# the contents without the timing of their additions (a transfer sets the timing of what it
+# moves), merged by ingredient
+untimed(c::Contents) = Contents(liquid(c), AbstractSolid[s isa Addition ? Addition(s.ingredient, s.amount, nothing) : s
+                                                         for s in solids(c)], c.solids_heat)
+
+# the examples of the tests
+examples() = [
+    "single batch" => single_batch(),
+    "Fuller's" => fullers(),
+    (f[end] => quietly(() -> Quiver(sample_recipe(f...))) for f in (
+        ("converted", "Kolsh.json"), ("converted", "RRSummerBitter.json"),
+        ("converted", "Londonpride.json"), ("real", "CheaterHops.json"),
+        ("generic", "recipes.json")))...]
+
+@testset "Composition" begin
+    # cut at a node: the upstream part, then the downstream part with its contents as a lot
+    res = brew(single_batch())
+    r2, down = brew_cut(single_batch, :kettle)
+    @test :mash ∉ nodes(down) && :goldings ∉ nodes(down)             # only lead to the kettle
+    @test samenodes(res, r2, descendants(down, :kettle))
+    @test r2[:bottles] ≈ res[:bottles] && r2[:beer] ≈ res[:beer]
+
+    res = brew(fullers())
+    for i in 1:3
+        kettle = Symbol(:kettle, i)
+        r2, down = brew_cut(fullers, kettle)
+        @test samenodes(res, r2, descendants(down, kettle))
+        @test all(r2[p] ≈ res[p] for p in (:barley_wine, :esb, :pale_ale, :bitter))
+        # the hops and the mashes also feed the other coppers: kept, and brewing the same
+        @test :goldings in nodes(down) && samenodes(res, r2, [Symbol(:kettle, j) for j in 1:3])
+    end
+
+    # equivalent quivers brew the same
+    # two transfers of fractions f and g, or one of f g
+    function boiled(chain)
+        q = Quiver()
+        add!(q, :wort_lot, wort(30u"L", 1.050u"sg"; temperature = 70u"°C"))
+        add!(q, :hops, goldings => 40u"g")
+        add!(q, :kettle, :boiled)
+        if chain
+            add!(q, :between)
+            connect!(q, :wort_lot => :between, Transfer(0.6))
+            connect!(q, :between => :kettle, Transfer(0.5))
+        else
+            connect!(q, :wort_lot => :kettle, Transfer(0.6 * 0.5))
+        end
+        connect!(q, :hops => :kettle, Transfer(remaining = 60u"minute"))
+        connect!(q, :kettle => :boiled, Boil())
+        return q
+    end
+    r1, r2 = brew(boiled(true)), brew(boiled(false))
+    @test r1[:kettle] ≈ r2[:kettle] && r1[:boiled] ≈ r2[:boiled]
+    @test leftover(r1, :wort_lot) + leftover(r1, :between) ≈ leftover(r2, :wort_lot)
+
+    # hop additions connected in another order, from one lot or from two
+    q = single_batch()
+    disconnect!(q, :goldings => :kettle)
+    connect!(q, :goldings => :kettle, Transfer(20u"g"; remaining = 10u"minute"))
+    connect!(q, :goldings => :kettle, Transfer(30u"g"; remaining = 60u"minute"))
+    res, r2 = brew(single_batch()), brew(q)
+    @test samenodes(res, r2, nodes(q))
+    q = single_batch()
+    disconnect!(q, :goldings => :kettle)
+    remove!(q, :goldings)
+    add!(q, :late_hops, goldings => 20u"g")
+    add!(q, :bittering_hops, goldings => 30u"g")
+    connect!(q, :late_hops => :kettle, Transfer(remaining = 10u"minute"))
+    connect!(q, :bittering_hops => :kettle, Transfer(remaining = 60u"minute"))
+    r2 = brew(q)
+    @test samenodes(res, r2, descendants(q, :kettle))
+
+    # the same nodes and arrows, added in another order
+    q = Quiver()
+    add!(q, :bottling, :bottles; vessel = :bottles)
+    add!(q, :fermentor, :beer; vessel = :fermentor)
+    add!(q, :kettle, :wort, :chilled; vessel = :kettle)
+    add!(q, :mash, :rested, :grain_bed; vessel = :mashtun)
+    add!(q, :priming_sugar, dextrose => 110u"g")
+    add!(q, :sparge_water, water(14u"L"; temperature = 80u"°C"))
+    add!(q, :strike_water, water(16u"L"; temperature = 75u"°C"))
+    add!(q, :yeast, ale => 1)
+    add!(q, :goldings, goldings => 50u"g")
+    add!(q, :crystal, crystal => 0.3u"kg")
+    add!(q, :pale, pale => 4.5u"kg")
+    connect!(q, :bottling => :bottles, Prime())
+    connect!(q, :beer => :bottling, Drain(retain = 1u"L"))
+    connect!(q, :priming_sugar => :bottling)
+    connect!(q, :fermentor => :beer, Ferment(temperature = 20u"°C"))
+    connect!(q, :yeast => :fermentor)
+    connect!(q, :chilled => :fermentor, Drain(retain = 1u"L"))
+    connect!(q, :wort => :chilled, Chill(temperature = 18u"°C"))
+    connect!(q, :kettle => :wort, Boil(time = 60u"minute", evaporation = 4u"L/hr"))
+    connect!(q, :goldings => :kettle, Transfer(20u"g"; remaining = 10u"minute"))
+    connect!(q, :goldings => :kettle, Transfer(30u"g"; remaining = 60u"minute"))
+    connect!(q, :grain_bed => :kettle, Drain())
+    connect!(q, :sparge_water => :grain_bed)
+    connect!(q, :rested => :grain_bed)
+    connect!(q, :rested => :kettle, Drain())
+    connect!(q, :mash => :rested, MashRest(temperature = 67u"°C"))
+    connect!(q, [:crystal, :pale, :strike_water] => :mash)
+    @test sort(nodes(q)) == sort(nodes(single_batch()))
+    @test samenodes(res, brew(q), nodes(q))
+
+    # the contents under mixing: a commutative monoid, with splitting distributing over it
+    a = Contents(wort(10u"L", 1.060u"sg"; temperature = 65u"°C"), [Addition(pale, 2u"kg"),
+                 Residue(1u"kg", 3u"kg"), Addition(goldings, 20u"g"; timing = Remaining(10u"minute"))])
+    b = Contents(water(5u"L"; temperature = 90u"°C"), [Addition(ale, 1), Addition(pale, 1u"kg"),
+                 Addition(goldings, 10u"g"; timing = Remaining(60u"minute"))]) + Contents(Salt(Gypsum()) => 3u"g")
+    c = Contents(Liquid(; water = 3u"kg", alcohol = 0.2u"kg", co2 = 5u"g", temperature = 4u"°C"),
+                 [Addition(goldings, 5u"g"; timing = Remaining(10u"minute")), YeastCake(0.1u"kg"),
+                  HopMatter(0.05u"kg")])
+    d = with_temperature(Contents(crystal => 0.5u"kg"), 15u"°C")       # solids only
+    z = zero(Contents)
+    for (x, y, w) in ((a, b, c), (b, c, d), (d, a, b), (c, d, z))
+        @test (x + y) + w ≈ x + (y + w)                                  # associative
+        @test x + y ≈ y + x                                              # commutative
+        @test temperature(x + y) ≈ temperature(y + x)
+    end
+    for x in (a, b, c, d, z)
+        @test x + z ≈ x && z + x ≈ x                                     # the unit
+        @test temperature(x + z) ≈ temperature(x)
+        for (f, g) in ((0.3, 0.5), (0.25, 1.0), (0.0, 0.7), (2.0, 1.5))
+            @test (f + g) * x ≈ f * x + g * x                            # distributive
+            @test f * (x + a) ≈ f * x + f * a
+        end
+        @test 1 * x ≈ x && iszero(0 * x + z) == iszero(0 * x)
+    end
+    # (the solids are compared by key, whatever their order)
+    @test Contents(liquid(a), reverse(solids(a)), a.solids_heat) ≈ a
+    @test !(a + b ≈ a)
+
+    # split then remix: what the arrows of a node move plus what is left is the node, for
+    # every node not transformed, of every example (up to the timing set by the transfers)
+    for (name, q) in examples()
+        res = brew(q)
+        for n in nodes(q)
+            outs = [x for d in successors(q, n) for x in q[n => d]]
+            any(x -> x isa BrewQuiver.AbstractTransformation, outs) && continue
+            moved = sum((r.moved for d in successors(q, n) for r in res[n => d]); init = zero(Contents))
+            ok = untimed(moved + leftover(res, n)) ≈ untimed(res[n])
+            ok || @info "split and remix differ" name n
+            @test ok
+        end
+    end
+end
+
 end
