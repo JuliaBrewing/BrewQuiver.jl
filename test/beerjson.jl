@@ -171,6 +171,27 @@ end
     @test ustrip(u"°C", rests[2].mixed) ≈ 66 atol = 0.3
     @test strike_temperature(rests[1].mixed, 20u"°C", 15u"L", malt) ≈
           temperature(q[:strike_water].initial)
+    # the strike water, without an infusion temperature, is at the strike temperature of the
+    # first step: the doughing in reaches it
+    @test temperature(q[:strike_water].initial) ≈ strike_temperature(50u"°C", 20u"°C", 15u"L", malt)
+    @test rests[1].mixed ≈ 50u"°C"
+    # for the grain at the temperature of the mash, which the grain lots take
+    cold(T) = BeerJSON.setfields(r; mash = BeerJSON.setfields(r.mash; grain_temperature = C(T)))
+    q = quietly(() -> Quiver(cold(8)))
+    @test temperature(q[:strike_water].initial) ≈ strike_temperature(50u"°C", 8u"°C", 15u"L", malt)
+    @test all(temperature(q[l].initial) ≈ 8u"°C" for l in predecessors(q, :mash) if grist(q[l].initial) > 0u"kg")
+    @test rest_temperatures(brew(q), q)[1].mixed ≈ 50u"°C"
+    # a grain temperature of 0 °C, or not below the first step, is not taken
+    for T in (0, 60)
+        q = @test_logs (:warn, r"grain temperature") match_mode = :any Quiver(cold(T))
+        @test temperature(q[:strike_water].initial) ≈ strike_temperature(50u"°C", 20u"°C", 15u"L", malt)
+    end
+    # and back: the grain temperature and the strike water of the recipe exported
+    q = quietly(() -> Quiver(cold(8)))
+    exported = only(recipes(brew(q), q))
+    @test BeerJSON.quantity(exported.mash.grain_temperature) ≈ 8u"°C"
+    @test BeerJSON.quantity(exported.mash.mash_steps[1].infuse_temperature) ≈
+          temperature(q[:strike_water].initial)
 
     # decoctions: of the fraction reaching the step, and of a given volume for its ramp time
     r = BeerJSON.setfields(base; mash = mash(

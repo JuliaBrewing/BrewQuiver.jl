@@ -181,8 +181,9 @@ registered with `BrewQuiver.register_json_type`. (`write_beerjson` is deprecated
   `hop_absorption` on the drain or the vessel.
 
 The BeerJSON importer builds them from the mash steps (infusions without amounts get the
-water that reaches their temperature, decoctions their boil and return) and the boil steps
-(a whirlpool, the chilling), and the export writes them back.
+water that reaches their temperature, the strike water its strike temperature, decoctions
+their boil and return) and the boil steps (a whirlpool, the chilling), and the export
+writes them back.
 
 ## Equipment
 

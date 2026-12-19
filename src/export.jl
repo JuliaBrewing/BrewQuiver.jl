@@ -175,6 +175,9 @@ function recipe(res::BrewResult, q::Quiver, product::Symbol; name::AbstractStrin
             return nothing
         end
         decoctions = [decocted(x[1]) for x in chain]
+        # the temperature of the grain mashed in, from its lots
+        grains = [l for l in predecessors(q, main[1]) if _issource(q, l) && grist(q[l].initial) > 0u"kg"]
+        grain_temperature = isempty(grains) ? 20.0u"°C" : temperature(q[first(grains)].initial)
         steps = [BJ.MashStepType{_BJI, _BJT}(
                      name = k == 1 ? "Mash in" : decoctions[k] === nothing ? "Rest $k" : "Decoction $k",
                      type = k == 1 ? "infusion" : decoctions[k] !== nothing ? "decoction" :
@@ -192,7 +195,7 @@ function recipe(res::BrewResult, q::Quiver, product::Symbol; name::AbstractStrin
                 step_time = _timetype(0u"minute")))
         end
         mash = BJ.MashProcedureType{_BJI, _BJT}(
-            name = "Mash", grain_temperature = BJ.TemperatureType{_BJI, _BJT}(20u"°C"),
+            name = "Mash", grain_temperature = BJ.TemperatureType{_BJI, _BJT}(grain_temperature),
             mash_steps = steps)
     end
 
