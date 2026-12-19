@@ -6,7 +6,7 @@
 #
 #     {"graph": {
 #         "type": "brewquiver", "directed": true,
-#         "metadata": {"format": "BrewQuiver", "format_version": 1, "brewquiver_version": ...,
+#         "metadata": {"format": "BrewQuiver", "format_version": 3, "brewquiver_version": ...,
 #                      "ingredients": {"fermentables": [...], "hop_varieties": [...], "cultures": [...]},
 #                      "equipment": {"<vessel>": {...}},
 #                      "computed": {"models": {...}, "brewquiver_version": ...}},   (optional)
@@ -20,14 +20,16 @@
 
 # 2: `Liquid` and `Addition` (version 1 named them `Liquor` and `Portion`, with the field
 # `liquor` of the contents; still read)
-const FORMAT_VERSION = 2
+# 3: the `heat` of liquids and the `solids_heat` of contents (versions 1 and 2 have the
+# `temperature` of liquids, and the solids at that temperature; still read)
+const FORMAT_VERSION = 3
 
 # the units written, by name (a quantity is written in the unit of its type)
 const _UNITS = ["kg" => u"kg", "g" => u"g", "mg" => u"mg", "l" => u"L", "ml" => u"mL",
     "min" => u"minute", "hr" => u"hr", "day" => u"d", "C" => u"°C", "l/kg" => u"L/kg",
     "l/hr" => u"L/hr", "1/hr" => u"hr^-1", "l/min" => u"L/minute", "vols" => u"vols",
     "SRM" => u"SRM", "mg/l" => u"mg/L", "g/ml" => u"g/mL", "sg" => u"sg", "IBU" => u"IBU",
-    "%" => u"percent"]
+    "%" => u"percent", "kJ" => u"kJ"]
 
 function _jsunit(q::Unitful.Quantity)
     u = unit(q)
@@ -100,8 +102,7 @@ function _fromjs(T, v, ingredients)
         S = get(_JSON_TYPES, v["type"], nothing)
         S === nothing && throw(ArgumentError("the type $(repr(v["type"])) is not known in files " *
                                              "of quivers: register it with `BrewQuiver.register_json_type`"))
-        vals = [_fromjs(fieldtype(S, f), _field(v, f), ingredients) for f in fieldnames(S)]
-        return S(vals...)
+        return _fromfields(S, v, ingredients)
     elseif v isa AbstractVector
         E = T isa Type && T <: AbstractVector ? eltype(T) : Any
         return E[_fromjs(E, x, ingredients) for x in v]
@@ -120,6 +121,27 @@ function _fit(T, q)
             return convert(U, uconvert(unit(U), q))
     end
     return q
+end
+
+# an object of the type `S`, from its fields
+_fromfields(S, v, ingredients) = _fromfields_of(S, v, ingredients)
+function _fromfields_of(S, v, ingredients)
+    vals = [_fromjs(fieldtype(S, f), _field(v, f), ingredients) for f in fieldnames(S)]
+    return S(vals...)
+end
+
+# versions 1 and 2 of the format: liquids with a `temperature`, and contents without the heat
+# of their solids, which were at the temperature of their liquid
+function _fromfields(::Type{Liquid}, v, ingredients)
+    haskey(v, "heat") && return _fromfields_of(Liquid, v, ingredients)
+    l = _fromfields_of(Liquid, merge(v, Dict("heat" => _tojs(0.0u"kJ"))), ingredients)
+    t = get(v, "temperature", nothing)
+    return t === nothing ? l : with_temperature(l, _fromjs(CQ, t, ingredients))
+end
+function _fromfields(::Type{Contents}, v, ingredients)
+    haskey(v, "solids_heat") && return _fromfields_of(Contents, v, ingredients)
+    return Contents(_fromjs(Liquid, _field(v, :liquid), ingredients),
+                    _fromjs(Vector{AbstractSolid}, _field(v, :solids), ingredients))
 end
 
 # a field of an object, or its name in version 1 of the format
@@ -174,7 +196,7 @@ function _computed(res::BrewResult, n::Symbol)
         "gravity" => _tojs(gravity(c; eq)), "original_gravity" => _tojs(original_gravity(c; eq)),
         "abv" => _tojs(uconvert(u"percent", abv(res.models.abv, c; eq))), "ibu" => _tojs(ibu(c; eq)),
         "color" => _tojs(srm(color, c; eq)), "carbonation" => _tojs(carbonation(c; eq)),
-        "temperature" => _tojs(liquid(c).temperature))
+        "temperature" => _tojs(temperature(c)))
     if any(s -> s isa Addition{Fermentable, KgQ} && !soluble(s.ingredient), c.solids)
         d["mash_ph"] = Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do
             mash_ph(c)

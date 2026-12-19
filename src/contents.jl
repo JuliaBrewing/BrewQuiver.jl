@@ -3,6 +3,8 @@
 # The contents are a liquid (the dissolved, conserved quantities) plus solids: ingredients
 # as they were added (`Addition`), and what remains of them after a transformation (spent
 # grain, hop matter, yeast). Like liquids, contents are mixed with `+` and split with `*`.
+# The solids have a heat capacity, and the heat of the contents is shared between the liquid
+# and the solids so that they are at the same temperature.
 
 """
     AbstractTiming
@@ -99,6 +101,11 @@ solid_mass(p::Addition{<:AbstractIngredient, KgQ}) = p.amount
 solid_mass(::Addition) = 0.0u"kg"                         # counts
 solid_mass(s::Union{Residue, HopMatter, YeastCake}) = s.mass
 
+# the specific heat of the solids: that of grain, relative to water (BrewingFormulas)
+const SOLID_SPECIFIC_HEAT = GRAIN_HEAT * WATER_SPECIFIC_HEAT
+heat_capacity(s::AbstractSolid) = uconvert(u"kJ/K", SOLID_SPECIFIC_HEAT * solid_mass(s))
+_heat_capacity(solids) = sum(heat_capacity, solids; init = 0.0u"kJ/K")
+
 grist(::AbstractSolid) = 0.0u"kg"
 grist(p::Addition{Fermentable, KgQ}) = soluble(p.ingredient) ? 0.0u"kg" : p.amount
 grist(r::Residue) = r.grist
@@ -139,11 +146,17 @@ end
 
 """
     Contents(liquid = zero(Liquid), solids = [])
+    Contents(liquid, solids, solids_heat)
     Contents(ingredient => amount)
 
 What is in a vessel at a stage of the brewing: a [`Liquid`](@ref) and solids
 ([`AbstractSolid`](@ref)). Contents are the nodes of a [`Quiver`](@ref); they are mixed
 with `+` and split with `*` by a fraction.
+
+The solids are at the temperature of the liquid, or, given `solids_heat` (their heat, see
+[`heat`](@ref)), the heat of the liquid and of the solids is shared so that they reach a
+common temperature ([`temperature`](@ref)). Without a liquid, solids are at
+[`REFERENCE_TEMPERATURE`](@ref), 20 °C; see [`with_temperature`](@ref) for another one.
 
 The derived quantities of the liquid (`volume`, `gravity`, `abv`, `ibu`, `srm`, ...) are
 also available for the contents. See also [`total_mass`](@ref) and [`grist`](@ref).
@@ -151,7 +164,22 @@ also available for the contents. See also [`total_mass`](@ref) and [`grist`](@re
 struct Contents
     liquid::Liquid
     solids::Vector{AbstractSolid}
-    Contents(l::Liquid, solids) = new(l, _merge(solids))
+    solids_heat::KJQ
+    function Contents(l::Liquid, solids, solids_heat::Unitful.Energy)
+        s = _merge(solids)
+        hs = uconvert(u"kJ", float(solids_heat))
+        cl, cs = heat_capacity(l), _heat_capacity(s)
+        if !iszero(cl + cs)
+            # a common temperature, the one of the total heat
+            θ = (l.heat + hs) / (cl + cs)
+            l, hs = _with_heat(l, cl * θ), uconvert(u"kJ", cs * θ)
+        end
+        return new(l, s, hs)
+    end
+end
+function Contents(l::Liquid, solids)
+    s = _merge(solids)
+    return Contents(l, s, _heat_at(_heat_capacity(s), temperature(l)))
 end
 Contents(l::Liquid = zero(Liquid)) = Contents(l, AbstractSolid[])
 Contents(p::Pair{<:AbstractIngredient}) = Contents(zero(Liquid), AbstractSolid[Addition(p.first, p.second)])
@@ -186,8 +214,10 @@ solids(c::Contents) = c.solids
 
 Base.zero(::Type{Contents}) = Contents()
 Base.iszero(c::Contents) = iszero(c.liquid) && isempty(c.solids)
-Base.:+(a::Contents, b::Contents) = Contents(a.liquid + b.liquid, vcat(a.solids, b.solids))
-Base.:*(f::Real, c::Contents) = Contents(f * c.liquid, AbstractSolid[_scale(f, s) for s in c.solids])
+Base.:+(a::Contents, b::Contents) =
+    Contents(a.liquid + b.liquid, vcat(a.solids, b.solids), a.solids_heat + b.solids_heat)
+Base.:*(f::Real, c::Contents) =
+    Contents(f * c.liquid, AbstractSolid[_scale(f, s) for s in c.solids], f * c.solids_heat)
 Base.:*(c::Contents, f::Real) = f * c
 
 """
@@ -208,16 +238,27 @@ The mass of grain in `contents`, fresh or spent, which sets the liquid it absorb
 """
 grist(c::Contents) = sum(grist, c.solids; init = 0.0u"kg")
 
+heat_capacity(c::Contents) = heat_capacity(c.liquid) + _heat_capacity(c.solids)
+heat(c::Contents) = c.liquid.heat + c.solids_heat
+temperature(c::Contents) = _temperature_of(heat(c), heat_capacity(c))
+
 # the same contents with the timing of their portions set
 with_timing(c::Contents, ::Nothing) = c
 with_timing(c::Contents, t::AbstractTiming) =
     Contents(c.liquid, AbstractSolid[s isa Addition ? Addition(s.ingredient, s.amount, t) : s
-                                     for s in c.solids])
+                                     for s in c.solids], c.solids_heat)
 
-with_temperature(c::Contents, t::Unitful.Temperature) = Contents(with_temperature(c.liquid, t), c.solids)
+"""
+    with_temperature(contents, temperature)
+
+The `contents` at another `temperature`, the liquid and the solids.
+"""
+with_temperature(c::Contents, t::Unitful.Temperature) =
+    Contents(with_temperature(c.liquid, t), c.solids, _heat_at(_heat_capacity(c.solids), t))
 
 function Base.isapprox(a::Contents, b::Contents; rtol = 1e-8, atol = 1e-10)
     isapprox(a.liquid, b.liquid; rtol, atol) || return false
+    isapprox(ustrip(u"°C", temperature(a)), ustrip(u"°C", temperature(b)); rtol, atol) || return false
     da = Dict(_key(s) => s for s in a.solids)
     db = Dict(_key(s) => s for s in b.solids)
     keys(da) == keys(db) || return false

@@ -5,6 +5,10 @@
 # - a transformation (`MashRest`, `Boil`, `Chill`, `Ferment`, `Prime`, `Carbonate`) turns all the
 #   contents of a node into the next state of the same vessel. A new transformation `T`
 #   implements `transform(t::T, contents, models) -> (contents, released)`.
+#
+# Transfers and drains conserve the heat; the heat a transformation exchanges with the
+# environment (to set a temperature, or with what it releases) is the difference of the heat
+# of the contents before and after it, recorded by `brew` with what it released.
 
 """
     AbstractArrow
@@ -28,7 +32,10 @@ abstract type AbstractTransformation <: AbstractArrow end
     transform(t::AbstractTransformation, contents::Contents, models) -> (contents, released)
 
 The contents after the transformation `t`, and what it released from the quiver, as a
-NamedTuple `(water, co2)` of masses (negative for what it took in).
+NamedTuple `(water, co2)` of masses (negative for what it took in). The heat it gave off is
+computed by [`brew`](@ref) from the heat of the contents before and after it (see
+[`released`](@ref)): a transformation sets the temperature it imposes with
+[`with_temperature`](@ref).
 """
 function transform end
 
@@ -44,9 +51,12 @@ no time. See [`timeline`](@ref).
 duration(::AbstractArrow) = 0.0u"minute"
 duration(t::AbstractTransformation) = hasfield(typeof(t), :time) ? _minutes(t.time) : 0.0u"minute"
 
-const Released = @NamedTuple{water::KgQ, co2::KgQ}
+const Released = @NamedTuple{water::KgQ, co2::KgQ, heat::KJQ}
+# what a transformation releases, (water, co2); and what an arrow released, with the heat
 _released(water, co2) = (water = uconvert(u"kg", water), co2 = uconvert(u"kg", co2))
-released_nothing() = _released(0.0u"kg", 0.0u"kg")
+_released(water, co2, heat) =
+    (water = uconvert(u"kg", water), co2 = uconvert(u"kg", co2), heat = uconvert(u"kJ", heat))
+released_nothing() = _released(0.0u"kg", 0.0u"kg", 0.0u"kJ")
 
 """
     Transfer(amount = nothing; remaining = nothing, at = nothing, duration = 0u"minute")
@@ -142,7 +152,7 @@ function _drain(d::Drain, c::Contents, eq)
         "not enough liquid to drain: $(round(u"L", v; digits = 2)) available, " *
         "$(round(u"L", kept; digits = 2)) retained by the grain and the vessel"))
     f = iszero(v) ? 0.0 : 1 - float(uconvert(NoUnits, kept / v))
-    return Contents(f * c.liquid), Contents((1 - f) * c.liquid, c.solids)
+    return Contents(f * c.liquid), Contents((1 - f) * c.liquid, c.solids, c.solids_heat)
 end
 
 # Dissolution of fermentables: their moisture joins the water, the fraction `conversion`
@@ -155,7 +165,8 @@ function _dissolve(p::Addition{Fermentable, KgQ}, conversion)
     return l, Residue(m - w - e, grist(p))
 end
 
-# dissolve the solids for which `which(addition)` holds; returns the new contents
+# dissolve the solids for which `which(addition)` holds; returns the new contents, with the
+# same heat (the heat of solution is neglected)
 function _dissolve(c::Contents, conversion, which)
     l = c.liquid
     rest = AbstractSolid[]
@@ -168,7 +179,7 @@ function _dissolve(c::Contents, conversion, which)
             push!(rest, s)
         end
     end
-    return Contents(l, rest)
+    return Contents(l, rest, heat(c) - heat(l))
 end
 _dissolve_soluble(c::Contents) = _dissolve(c, 1.0, soluble)
 
@@ -179,7 +190,9 @@ _temperature(t) = uconvert(u"°C", float(t))
 
 A mash rest: the grain in the node gives the fraction `conversion` of its potential extract
 (and its moisture and color) to the liquid, at `temperature`, leaving its [`Residue`](@ref),
-the spent grain. Soluble fermentables dissolve completely.
+the spent grain. Soluble fermentables dissolve completely. The mash is brought to
+`temperature`, with the heat it takes in or gives off; [`rest_temperatures`](@ref) gives the
+temperature it reaches by the mixing alone.
 """
 struct MashRest <: AbstractTransformation
     temperature::CQ
@@ -191,7 +204,7 @@ MashRest(; temperature = 67u"°C", time = 60u"minute", conversion = 95u"percent"
 
 function transform(m::MashRest, c::Contents, models)
     c = _dissolve(_dissolve_soluble(c), m.conversion, f -> !soluble(f))
-    return with_temperature(c, m.temperature), released_nothing()
+    return with_temperature(c, m.temperature), _released(0.0u"kg", 0.0u"kg")
 end
 
 """
@@ -245,7 +258,7 @@ function transform(b::Boil, c::Contents, models)
     # (never more than the water there is)
     evaporated = min(_kg(evaporated_volume(volume(before; eq), rate, b.time)), before.water)
     after = Liquid(before.water - evaporated, before.extract, before.alcohol, before.isoalpha,
-                   before.color, 0.0u"g", 100.0u"°C", before.minerals)
+                   before.color, 0.0u"g", 0.0u"kJ", before.minerals)
     gavg = (gravity(before; eq) + gravity(after; eq)) / 2
     isoalpha = 0.0u"mg"
     rest = AbstractSolid[]
@@ -262,8 +275,8 @@ function transform(b::Boil, c::Contents, models)
             push!(rest, s)
         end
     end
-    after += Liquid(; isoalpha, temperature = 100u"°C")
-    iszero(b.stand) || (after = with_temperature(after, b.stand_temperature))
+    after = with_temperature(after + Liquid(; isoalpha),
+                             iszero(b.stand) ? 100.0u"°C" : b.stand_temperature)
     return Contents(after, rest), _released(evaporated, before.co2)
 end
 
@@ -271,7 +284,8 @@ end
     Chill(; temperature = 20u"°C", time = 0u"minute")
 
 Brings the contents of a node to `temperature`, e.g. the wort after the boil, before it is
-transferred to the fermentor. Nothing else changes (the volumes of the quiver are at 20 °C).
+transferred to the fermentor, giving off the heat to the environment (see
+[`released`](@ref)). Nothing else changes (the volumes of the quiver are at 20 °C).
 """
 struct Chill <: AbstractTransformation
     temperature::CQ
@@ -279,7 +293,7 @@ struct Chill <: AbstractTransformation
 end
 Chill(; temperature = 20u"°C", time = 0u"minute") = Chill(_temperature(temperature), _minutes(time))
 
-transform(k::Chill, c::Contents, models) = with_temperature(c, k.temperature), released_nothing()
+transform(k::Chill, c::Contents, models) = with_temperature(c, k.temperature), _released(0.0u"kg", 0.0u"kg")
 
 """
     Ferment(; temperature = 20u"°C", time = 14u"d", attenuation = nothing)
@@ -290,7 +304,9 @@ Soluble fermentables dissolve first.
 
 By Balling, each 2.0665 g of extract give 1 g of ethanol, 0.9565 g of CO₂ and 0.11 g of
 yeast, which joins the [`YeastCake`](@ref). The CO₂ escapes except for the residual CO₂ at
-`temperature` (see `residual_co2`).
+`temperature` (see `residual_co2`). The beer is left at `temperature`, exchanging with
+the environment the heat this takes (the heat released by the fermentation itself is not
+modelled).
 """
 struct Ferment <: AbstractTransformation
     temperature::CQ
@@ -325,12 +341,13 @@ function transform(f::Ferment, c::Contents, models)
     produced = uconvert(u"g", 0.9565 / 2.0665 * Δe)
     grown = 0.11 / 2.0665 * Δe
     fermented = Liquid(l.water, l.extract - Δe, l.alcohol + Δe / 2.0665, l.isoalpha, l.color,
-                       0.0u"g", f.temperature, l.minerals)
+                       0.0u"g", 0.0u"kJ", l.minerals)
     residual = uconvert(u"g", ustrip(u"vols", residual_co2(f.temperature)) * CO2_PER_VOLS *
                               volume(fermented; eq))
     co2 = min(residual, l.co2 + produced)
-    fermented = Liquid(fermented.water, fermented.extract, fermented.alcohol, fermented.isoalpha,
-                       fermented.color, co2, f.temperature, fermented.minerals)
+    fermented = with_temperature(Liquid(fermented.water, fermented.extract, fermented.alcohol,
+                                        fermented.isoalpha, fermented.color, co2, 0.0u"kJ",
+                                        fermented.minerals), f.temperature)
     rest = AbstractSolid[s isa Addition{Culture} ? YeastCake(solid_mass(s)) : s for s in c.solids]
     push!(rest, YeastCake(grown))
     return Contents(fermented, rest), _released(0.0u"kg", l.co2 + produced - co2)
@@ -358,14 +375,15 @@ function _prime(l::Liquid, s::KgQ, sugar)
     alcohol = uconvert(u"kg", ETHANOL_PER_CO2 * co2)
     water = s - alcohol - uconvert(u"kg", co2)
     return Liquid(l.water + water, l.extract, l.alcohol + alcohol, l.isoalpha, l.color,
-                  l.co2 + co2, l.temperature, l.minerals)
+                  l.co2 + co2, l.heat, l.minerals)
 end
 
 function transform(p::Prime, c::Contents, models)
     sugars = [s for s in c.solids if s isa Addition{Fermentable, KgQ} && soluble(s.ingredient)]
     s = sum(solid_mass, sugars; init = 0.0u"kg")
     rest = AbstractSolid[x for x in c.solids if !any(y -> y === x, sugars)]
-    return Contents(_prime(c.liquid, s, p.sugar), rest), released_nothing()
+    l = _prime(c.liquid, s, p.sugar)
+    return Contents(l, rest, heat(c) - heat(l)), _released(0.0u"kg", 0.0u"kg")
 end
 
 """
@@ -407,7 +425,7 @@ function transform(k::Carbonate, c::Contents, models)
     target = uconvert(u"g", ustrip(u"vols", k.carbonation) * CO2_PER_VOLS *
                             volume(l; eq = models.gravity))
     added = max(0.0u"g", target - l.co2)
-    l = Liquid(l.water, l.extract, l.alcohol, l.isoalpha, l.color, l.co2 + added, l.temperature,
+    l = Liquid(l.water, l.extract, l.alcohol, l.isoalpha, l.color, l.co2 + added, l.heat,
                l.minerals)
-    return Contents(l, c.solids), _released(0.0u"kg", -added)
+    return Contents(l, c.solids, c.solids_heat), _released(0.0u"kg", -added)
 end

@@ -23,3 +23,13 @@ function Base.getproperty(c::Contents, s::Symbol)
     end
     return getfield(c, s)
 end
+
+# a liquid stores its heat, from which its temperature is derived
+function Base.getproperty(l::Liquid, s::Symbol)
+    if s === :temperature
+        Base.depwarn("a `Liquid` has no field `temperature`, its temperature is " *
+                     "`temperature(liquid)`, derived from its `heat`", :temperature)
+        return temperature(l)
+    end
+    return getfield(l, s)
+end

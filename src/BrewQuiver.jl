@@ -62,7 +62,7 @@ include("deprecated.jl")
 # liquids
 export Liquid, water, wort, mass, volume, gravity, original_gravity, carbonation
 export Minerals, WaterProfile, profile
-export with_temperature
+export with_temperature, temperature, heat, heat_capacity, REFERENCE_TEMPERATURE
 
 # ingredients
 export AbstractIngredient, Fermentable, Hop, Culture, Salt, Acid, HOP_FORM_FACTORS
@@ -83,7 +83,7 @@ export predecessors, successors, descendants, nodeview
 
 # brewing
 export brew, rebrew!, BrewResult, NodeResult, ArrowResult, leftover, leftovers, released
-export products
+export products, rest_temperatures
 
 # BeerJSON
 export AbstractCalibration, NoCalibration, BrewhouseEfficiency, brewhouse_efficiency

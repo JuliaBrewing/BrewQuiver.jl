@@ -27,10 +27,13 @@ the API reference.
 
 - **`Contents`**, the state of a node, holds *conserved* quantities only: a `Liquid` (the
   masses of water, extract, alcohol, iso-alpha acids and CO₂, color units in lb·°L, and the
-  temperature) and solids (ingredients as added, spent grain, hop matter, yeast). Mixing is
-  `+` and splitting is scaling by a fraction, so both are exact. The volume (at 20 °C),
-  gravity, original gravity, ABV, IBU, color and carbonation are derived with
-  BrewingFormulas.
+  heat, the enthalpy relative to 20 °C) and solids (ingredients as added, spent grain, hop
+  matter, yeast). Mixing is `+` and splitting is scaling by a fraction, so both are exact,
+  and mixing conserves energy. The temperature, volume (at 20 °C), gravity, original
+  gravity, ABV, IBU, color and carbonation are derived, with the specific heats and the
+  formulas of BrewingFormulas; the solids have the specific heat of grain and share the
+  temperature of the liquid. The transformations that set a temperature exchange heat with
+  the environment, which `released` accounts for with the evaporated water and the CO₂.
 - **Nodes** are added with `add!`: lots with initial contents (`pale => 4.5u"kg"`,
   `water(16u"L")`), and the empty stages of each vessel, filled by arrows. Whatever arrives
   at a node is mixed, so blending needs no special process.

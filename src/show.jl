@@ -15,13 +15,13 @@ function _summary(io::IO, l::Liquid; eq = DEFAULT_MODELS.gravity, color = DEFAUL
     l.isoalpha > 0u"mg" && print(io, ", ", _r(ibu(l; eq)), " IBU")
     l.color > 0 && print(io, ", ", _r(srm(color, l; eq)), " SRM")
     l.co2 > 0u"g" && print(io, ", ", _r(carbonation(l; eq), 2), " vols")
-    print(io, ", ", _r(l.temperature), " °C")
+    print(io, ", ", _r(temperature(l)), " °C")
 end
 
 Base.show(io::IO, l::Liquid) = (print(io, "Liquid("); _summary(io, l); print(io, ")"))
 
 function Base.show(io::IO, ::MIME"text/plain", l::Liquid)
-    println(io, "Liquid: ", _r(volume(l), 2), " L at ", _r(l.temperature), " °C")
+    println(io, "Liquid: ", _r(volume(l), 2), " L at ", _r(temperature(l)), " °C")
     println(io, "  gravity:     ", round(ustrip(gravity(l)); digits = 4), " sg (",
             _r(_extracts(l)[3] * u"°P", 2), " °P apparent, ", _r(real_extract(l), 2), " °P real)")
     println(io, "  original:    ", round(ustrip(original_gravity(l)); digits = 4), " sg")

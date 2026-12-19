@@ -143,7 +143,7 @@ function recipe(res::BrewResult, q::Quiver, product::Symbol; name::AbstractStrin
         waters(n) = [r.moved for l in predecessors(q, n) if _issource(q, l)
                      for r in res[l => n] if isempty(solids(r.moved)) && !iszero(r.moved)]
         water_into(n) = sum((a[n] * volume(w) for w in waters(n)); init = 0.0u"L")
-        water_temperature(n) = (ws = waters(n); isempty(ws) ? nothing : liquid(sum(ws)).temperature)
+        water_temperature(n) = (ws = waters(n); isempty(ws) ? nothing : temperature(liquid(sum(ws))))
         # the water of each rest, and of the sparges, of all the mash tuns, by their order
         rest_water = zeros(typeof(1.0u"L"), length(chain))
         infuse = Union{Nothing, typeof(1.0u"°C")}[water_temperature(x[1]) for x in chain]
@@ -212,7 +212,7 @@ function recipe(res::BrewResult, q::Quiver, product::Symbol; name::AbstractStrin
         w = only(d for d in successors(q, b[1]))
         for (d, _, c) in _outgoing(q, w)
             c isa Chill && !iszero(c.time) && push!(bsteps, BJ.BoilStepType{_BJI, _BJT}(
-                name = "Chill", start_temperature = T(liquid(res[w]).temperature),
+                name = "Chill", start_temperature = T(temperature(res[w])),
                 end_temperature = T(c.temperature), step_time = _timetype(c.time)))
         end
         boil = BJ.BoilProcedureType{_BJI, _BJT}(
