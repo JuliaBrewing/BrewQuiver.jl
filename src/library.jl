@@ -133,9 +133,9 @@ function requirements(res::BrewResult, q::Quiver)
     for n in res.order
         _issource(q, n) || continue
         for s in solids(q[n].initial)
-            s isa Portion || continue
+            s isa Addition || continue
             left = sum((x.amount for x in solids(leftover(res, n))
-                        if x isa Portion && x.ingredient == s.ingredient); init = 0 * s.amount)
+                        if x isa Addition && x.ingredient == s.ingredient); init = 0 * s.amount)
             amount = s.amount - left
             iszero(amount) && continue
             name = s.ingredient.name

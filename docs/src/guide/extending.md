@@ -29,7 +29,7 @@ add!(q, :crashed; vessel = :fermentor)
 disconnect!(q, :beer => :bottling)
 connect!(q, :beer => :crashed, ColdCrash())
 connect!(q, :crashed => :bottling, Drain())
-liquor(brew(q)[:crashed]).temperature
+liquid(brew(q)[:crashed]).temperature
 ```
 
 The transformation should conserve mass: what it changes in the contents is either

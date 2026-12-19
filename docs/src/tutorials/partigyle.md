@@ -135,7 +135,7 @@ end
 
 ## Which lots made the ESB
 
-[`shares`](@ref) follows the liquor back to the lots: the fraction of each lot used for a
+[`shares`](@ref) follows the liquid back to the lots: the fraction of each lot used for a
 product. The shares of each lot among the four beers add up to what was used of it.
 
 ```@example partigyle

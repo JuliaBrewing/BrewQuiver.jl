@@ -13,10 +13,10 @@ Pages = ["api.md"]
 Depth = 2:2
 ```
 
-## Liquors
+## Liquids
 
 ```@docs
-Liquor
+Liquid
 water
 wort
 mass
@@ -33,7 +33,7 @@ with_temperature
 Minerals
 WaterProfile
 profile
-residual_alkalinity(::Liquor)
+residual_alkalinity(::Liquid)
 mash_ph(::Contents)
 ```
 
@@ -53,11 +53,11 @@ HOP_FORM_FACTORS
 
 ```@docs
 Contents
-liquor
+liquid
 total_mass
 grist
 AbstractSolid
-Portion
+Addition
 Residue
 HopMatter
 YeastCake

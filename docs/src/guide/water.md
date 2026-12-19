@@ -4,9 +4,9 @@
 using BrewQuiver; include(joinpath(pkgdir(BrewQuiver), "docs", "quivers.jl"))
 ```
 
-Liquors carry their dissolved [`Minerals`](@ref): calcium, magnesium, sodium, chloride,
+Liquids carry their dissolved [`Minerals`](@ref): calcium, magnesium, sodium, chloride,
 sulfate and alkalinity (as CaCO₃, negative once acids took more than it), conserved like
-everything else. They mix, drain with the liquor, and concentrate in the boil.
+everything else. They mix, drain with the liquid, and concentrate in the boil.
 
 ## Water profiles
 
@@ -20,7 +20,7 @@ w = water(16u"L"; temperature = 75u"°C", profile = tap)
 w.minerals
 ```
 
-[`profile`](@ref) gives the profile of any liquor or contents, and
+[`profile`](@ref) gives the profile of any liquid or contents, and
 [`residual_alkalinity`](@ref) Kolbach's residual alkalinity:
 
 ```@example water
@@ -30,7 +30,7 @@ w.minerals
 ## Salts and acids
 
 [`Salt`](@ref)s and [`Acid`](@ref)s are lots that **dissolve where they are added**:
-their ions go to the liquor, and an acid takes alkalinity. The salts and acids are those of
+their ions go to the liquid, and an acid takes alkalinity. The salts and acids are those of
 BrewingFormulas (`Gypsum`, `CalciumChloride`, `EpsomSalt`, `MagnesiumChloride`,
 `TableSalt`, `BakingSoda`, `Chalk`, `SlakedLime`, `LacticAcid`, `PhosphoricAcid`).
 

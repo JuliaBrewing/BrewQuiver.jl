@@ -105,9 +105,9 @@ end
     punk = sample_recipe("converted", "punk-ipa-2010-current.json")
     q = @test_logs (:warn, r"cultures without attenuation") (:warn, r"Chinook.*dry hop") match_mode = :any Quiver(punk)
     res = brew(q)
-    dry = [s for s in solids(res[:fermentor]) if s isa Portion{Hop}]
+    dry = [s for s in solids(res[:fermentor]) if s isa Addition{Hop}]
     @test length(dry) == 6 && all(s -> s.timing == Remaining(10080u"minute"), dry)
-    @test any(s -> s isa Portion{Hop} && s.timing == Remaining(0u"minute"), solids(res[:kettle]))
+    @test any(s -> s isa Addition{Hop} && s.timing == Remaining(0u"minute"), solids(res[:kettle]))
 end
 
 @testset "Timings" begin
@@ -141,7 +141,7 @@ end
     @test [a.timing for a in q[:columbus => :kettle]] ==
           [Remaining(15u"minute"), Remaining(30u"minute")]
     res = brew(q)
-    @test any(s -> s isa Portion{Hop} && s.timing == At(3u"d"), solids(res[:fermentor]))
+    @test any(s -> s isa Addition{Hop} && s.timing == At(3u"d"), solids(res[:fermentor]))
     @test conserved(res, q)
 end
 
@@ -161,7 +161,7 @@ end
     q = quietly(() -> Quiver(r))
     @test volume(q[:infusion_2].initial) ≈ infusion_volume(50u"°C", 66u"°C", 15u"L", malt;
                                                            infusion_temperature = 95u"°C")
-    @test liquor(q[:infusion_2].initial).temperature ≈ 95u"°C"
+    @test liquid(q[:infusion_2].initial).temperature ≈ 95u"°C"
     @test conserved(brew(q), q)
 
     # decoctions: of the fraction reaching the step, and of a given volume for its ramp time
@@ -176,7 +176,7 @@ end
     @test only(q[:decoction_3 => :decoction_3_boiled]).time == 20u"minute"
     res = brew(q)
     # (a little less: the decoction evaporates)
-    @test 63 < ustrip(u"°C", liquor(res[:mash_2_in]).temperature) < 65
+    @test 63 < ustrip(u"°C", liquid(res[:mash_2_in]).temperature) < 65
     @test mash_volume(volume(res[:decoction_3]), grist(res[:decoction_3])) ≈ 8u"L" rtol = 0.1
     @test conserved(res, q)
     t = timeline(res, q)
@@ -231,7 +231,7 @@ end
     q = quietly(() -> Quiver(r))
     @test successors(q, :gypsum) == [:mash] && successors(q, :lactic) == [:grain_bed_1]
     @test isempty(solids(q[:gypsum].initial))
-    @test liquor(q[:gypsum].initial).minerals.calcium ≈ ions(Gypsum(), 10u"g", 1u"L").calcium * 1u"L"
+    @test liquid(q[:gypsum].initial).minerals.calcium ≈ ions(Gypsum(), 10u"g", 1u"L").calcium * 1u"L"
     res = brew(q)
     @test 5.0 < quietly(() -> mash_ph(res[:mash])) < 5.7                 # with the gypsum
     @test residual_alkalinity(res[:grain_bed_1]) < 0u"mg/L"              # the acidified sparge

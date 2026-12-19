@@ -18,7 +18,9 @@
 # Quantities are {"unit": ..., "value": ...}, as in BeerJSON; the other structs are objects
 # of their fields, with their "type". The lots refer to their ingredients by name.
 
-const FORMAT_VERSION = 1
+# 2: `Liquid` and `Addition` (version 1 named them `Liquor` and `Portion`, with the field
+# `liquor` of the contents; still read)
+const FORMAT_VERSION = 2
 
 # the units written, by name (a quantity is written in the unit of its type)
 const _UNITS = ["kg" => u"kg", "g" => u"g", "mg" => u"mg", "l" => u"L", "ml" => u"mL",
@@ -41,7 +43,7 @@ function _unit(name::AbstractString)
     throw(ArgumentError("the unit $(repr(name)) is not known in files of quivers"))
 end
 
-# the types written as objects with their "type", by name: arrows, timings, solids, liquors,
+# the types written as objects with their "type", by name: arrows, timings, solids, liquids,
 # vessels, priming sugars; a new arrow type is added with `register_json_type`
 const _JSON_TYPES = Dict{String, Any}()
 
@@ -55,10 +57,11 @@ its constructor of all its fields in order.
 register_json_type(T) = (_JSON_TYPES[string(nameof(T))] = T; T)
 
 for T in (Transfer, Drain, MashRest, Boil, Chill, Ferment, Prime, Carbonate, Remaining, At,
-          Residue, HopMatter, YeastCake, Liquor, Minerals, Contents, Vessel,
+          Residue, HopMatter, YeastCake, Liquid, Minerals, Contents, Vessel,
           Sucrose, Glucose, CornSugar, PrimingSugar)
     register_json_type(T)
 end
+_JSON_TYPES["Liquor"] = Liquid                           # (version 1 of the format)
 
 # Julia values to JSON values
 _tojs(::Nothing) = nothing
@@ -80,7 +83,7 @@ function _tojs(x::T) where {T}
     return d
 end
 # the portions refer to their ingredient by name
-_tojs(p::Portion) = Dict{String, Any}("type" => "Portion", "ingredient" => p.ingredient.name,
+_tojs(p::Addition) = Dict{String, Any}("type" => "Addition", "ingredient" => p.ingredient.name,
                                       "amount" => _tojs(p.amount), "timing" => _tojs(p.timing))
 
 # JSON values to Julia values of the type `T`, with the ingredients by name
@@ -88,16 +91,16 @@ function _fromjs(T, v, ingredients)
     v === nothing && return nothing
     if v isa AbstractDict && haskey(v, "unit")
         return _fit(T, v["value"] * _unit(v["unit"]))
-    elseif v isa AbstractDict && get(v, "type", nothing) == "Portion"
+    elseif v isa AbstractDict && get(v, "type", nothing) in ("Addition", "Portion")
         i = get(ingredients, v["ingredient"], nothing)
         i === nothing && throw(ArgumentError("the ingredient $(repr(v["ingredient"])) is not in the file"))
         amount = _fromjs(Union{KgQ, Float64}, v["amount"], ingredients)
-        return Portion(i, amount, _fromjs(Union{Nothing, AbstractTiming}, get(v, "timing", nothing), ingredients))
+        return Addition(i, amount, _fromjs(Union{Nothing, AbstractTiming}, get(v, "timing", nothing), ingredients))
     elseif v isa AbstractDict && haskey(v, "type")
         S = get(_JSON_TYPES, v["type"], nothing)
         S === nothing && throw(ArgumentError("the type $(repr(v["type"])) is not known in files " *
                                              "of quivers: register it with `BrewQuiver.register_json_type`"))
-        vals = [_fromjs(fieldtype(S, f), get(v, String(f), nothing), ingredients) for f in fieldnames(S)]
+        vals = [_fromjs(fieldtype(S, f), _field(v, f), ingredients) for f in fieldnames(S)]
         return S(vals...)
     elseif v isa AbstractVector
         E = T isa Type && T <: AbstractVector ? eltype(T) : Any
@@ -119,11 +122,14 @@ function _fit(T, q)
     return q
 end
 
+# a field of an object, or its name in version 1 of the format
+_field(v, f::Symbol) = get(v, String(f), f === :liquid ? get(v, "liquor", nothing) : nothing)
+
 # Ingredients: as BeerJSON catalogue records, by name
 function _ingredients(q::Quiver)
     byname = Dict{String, AbstractIngredient}()
     for n in nodes(q), s in solids(q[n].initial)
-        s isa Portion || continue
+        s isa Addition || continue
         i = s.ingredient
         haskey(byname, i.name) && byname[i.name] != i && throw(ArgumentError(
             "two different ingredients are named $(repr(i.name)): rename one to write the quiver"))
@@ -161,15 +167,15 @@ end
 # the values computed by a brew, for the readers of the file
 function _computed(res::BrewResult, n::Symbol)
     c = res[n]
-    iszero(mass(c.liquor)) && return nothing
+    iszero(mass(c.liquid)) && return nothing
     eq, color = res.models.gravity, res.models.color
     d = Dict{String, Any}(
         "volume" => _tojs(uconvert(u"L", volume(c; eq))),
         "gravity" => _tojs(gravity(c; eq)), "original_gravity" => _tojs(original_gravity(c; eq)),
         "abv" => _tojs(uconvert(u"percent", abv(res.models.abv, c; eq))), "ibu" => _tojs(ibu(c; eq)),
         "color" => _tojs(srm(color, c; eq)), "carbonation" => _tojs(carbonation(c; eq)),
-        "temperature" => _tojs(liquor(c).temperature))
-    if any(s -> s isa Portion{Fermentable, KgQ} && !soluble(s.ingredient), c.solids)
+        "temperature" => _tojs(liquid(c).temperature))
+    if any(s -> s isa Addition{Fermentable, KgQ} && !soluble(s.ingredient), c.solids)
         d["mash_ph"] = Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do
             mash_ph(c)
         end
@@ -269,16 +275,6 @@ function BJ.readjson(::Type{Quiver}, io::IO)
         connect!(q, Symbol(e["source"]) => Symbol(e["target"]), a)
     end
     return q
-end
-
-"""
-    write_beerjson(args...; kwargs...)
-
-Deprecated: use [`writejson`](@ref).
-"""
-function write_beerjson(args...; kwargs...)
-    Base.depwarn("`write_beerjson` is deprecated, use `writejson`", :write_beerjson)
-    return BJ.writejson(args...; kwargs...)
 end
 
 """

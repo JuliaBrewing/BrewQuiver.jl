@@ -78,7 +78,7 @@ function _beer(res, q, product)
         isempty(ps) && break
         n = only(ps)
     end
-    return liquor(res[n])
+    return liquid(res[n])
 end
 
 # the transformations of type `T` serving the product, as (source, transformation, share)
@@ -115,7 +115,7 @@ function recipe(res::BrewResult, q::Quiver, product::Symbol; name::AbstractStrin
             w > 0 || continue
             stage, t = _stage(q, d)
             for s in solids(w * r.moved)
-                s isa Portion || continue
+                s isa Addition || continue
                 k = (s.ingredient, stage, s.timing)
                 haskey(adds, k) || (push!(order, k); adds[k] = (0 * s.amount, t))
                 adds[k] = (adds[k][1] + s.amount, t)
@@ -143,7 +143,7 @@ function recipe(res::BrewResult, q::Quiver, product::Symbol; name::AbstractStrin
         waters(n) = [r.moved for l in predecessors(q, n) if _issource(q, l)
                      for r in res[l => n] if isempty(solids(r.moved)) && !iszero(r.moved)]
         water_into(n) = sum((a[n] * volume(w) for w in waters(n)); init = 0.0u"L")
-        water_temperature(n) = (ws = waters(n); isempty(ws) ? nothing : liquor(sum(ws)).temperature)
+        water_temperature(n) = (ws = waters(n); isempty(ws) ? nothing : liquid(sum(ws)).temperature)
         # the water of each rest, and of the sparges, of all the mash tuns, by their order
         rest_water = zeros(typeof(1.0u"L"), length(chain))
         infuse = Union{Nothing, typeof(1.0u"°C")}[water_temperature(x[1]) for x in chain]
@@ -212,7 +212,7 @@ function recipe(res::BrewResult, q::Quiver, product::Symbol; name::AbstractStrin
         w = only(d for d in successors(q, b[1]))
         for (d, _, c) in _outgoing(q, w)
             c isa Chill && !iszero(c.time) && push!(bsteps, BJ.BoilStepType{_BJI, _BJT}(
-                name = "Chill", start_temperature = T(liquor(res[w]).temperature),
+                name = "Chill", start_temperature = T(liquid(res[w]).temperature),
                 end_temperature = T(c.temperature), step_time = _timetype(c.time)))
         end
         boil = BJ.BoilProcedureType{_BJI, _BJT}(
@@ -230,8 +230,8 @@ function recipe(res::BrewResult, q::Quiver, product::Symbol; name::AbstractStrin
             name = "Primary", start_temperature = BJ.TemperatureType{_BJI, _BJT}(f[2].temperature),
             step_time = _timetype(f[2].time))])
     batch = isempty(ferments) ? volume(res[product]) : sum(x[3] * volume(res[x[1]]) for x in ferments)
-    got = isempty(ferments) ? (l = liquor(res[product]); l.extract + 2.0665 * l.alcohol) :
-          sum(x[3] * (liquor(res[x[1]]).extract + 2.0665 * liquor(res[x[1]]).alcohol) for x in ferments)
+    got = isempty(ferments) ? (l = liquid(res[product]); l.extract + 2.0665 * l.alcohol) :
+          sum(x[3] * (liquid(res[x[1]]).extract + 2.0665 * liquid(res[x[1]]).alcohol) for x in ferments)
     efficiency = iszero(potential) ? 0.0 : float(uconvert(NoUnits, got / potential))
 
     # the beer

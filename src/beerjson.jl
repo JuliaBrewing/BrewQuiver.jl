@@ -193,14 +193,14 @@ function _additions(r, boil_time, att, attenuation, library = nothing)
         stage = something(use(a.timing), soluble(f) ? :boil : :mash)
         stage === :boil && !soluble(f) &&
             @warn "the grain $(repr(a.name)) is added to the boil, where it gives no extract"
-        push!(adds, (f, _portion_amount(_q(a.amount)), stage, _timing(a.timing, stage)))
+        push!(adds, (f, _addition_amount(_q(a.amount)), stage, _timing(a.timing, stage)))
     end
     for a in something(r.ingredients.hop_additions, [])
         if !(a.amount isa BJ.MassType)
             @warn "the hop $(repr(a.name)) is given by volume; it is left out"
             continue
         end
-        h, m, t = Hop(a), _portion_amount(_q(a.amount)), a.timing
+        h, m, t = Hop(a), _addition_amount(_q(a.amount)), a.timing
         stage = something(use(t), :boil)
         time = t.time === nothing ? nothing : _q(t.time)
         if stage === :mash                       # mash hops: taken as first wort hops
@@ -219,7 +219,7 @@ function _additions(r, boil_time, att, attenuation, library = nothing)
         known = _from(library, Culture, a.name)
         c = Culture(a; attenuation = something(att, known === nothing ? nothing : known.attenuation,
                                                attenuation))
-        n = a.amount isa BJ.MassType ? _portion_amount(_q(a.amount)) :
+        n = a.amount isa BJ.MassType ? _addition_amount(_q(a.amount)) :
             a.amount isa BJ.UnitType ? float(_q(a.amount)) : 1.0     # a volume: one unit
         stage = something(use(a.timing), :fermentation)
         push!(adds, (c, n, stage, _timing(a.timing, stage)))
@@ -233,7 +233,7 @@ function _additions(r, boil_time, att, attenuation, library = nothing)
             others += 1
             continue
         end
-        m = a.amount isa BJ.MassType ? _portion_amount(_q(a.amount)) :
+        m = a.amount isa BJ.MassType ? _addition_amount(_q(a.amount)) :
             a.amount isa BJ.VolumeType && i isa Acid ? uconvert(u"kg", _q(a.amount) * i.acid.density) :
             nothing
         if m === nothing
@@ -693,21 +693,21 @@ brewhouse_efficiency(res::BrewResult, q::Quiver; into::Symbol = :fermentor) =
     _brewhouse_efficiency(res, q; into)
 
 function _brewhouse_efficiency(res, q; into = :fermentor)
-    l = liquor(res[into])
+    l = liquid(res[into])
     got = l.extract + 2.0665 * l.alcohol
     later = Set(descendants(q, into))
     potential = 0.0u"kg"
     for n in nodes(q)
         isempty(predecessors(q, n)) || continue
         for s in solids(q[n].initial)
-            s isa Portion{Fermentable, KgQ} || continue
+            s isa Addition{Fermentable, KgQ} || continue
             # the share of the lot sent to the mash or the boil, not straight to `into`
             # or after it
             direct = 0.0u"kg"
             for d in successors(q, n)
                 d in later || continue
                 for a in res[n => d], x in solids(a.moved)
-                    x isa Portion{Fermentable, KgQ} && x.ingredient == s.ingredient &&
+                    x isa Addition{Fermentable, KgQ} && x.ingredient == s.ingredient &&
                         (direct += x.amount)
                 end
             end

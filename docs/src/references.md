@@ -8,7 +8,7 @@ lists their sources: the conversions between gravity and extract, hop utilizatio
 alcohol (Balling), priming and carbonation, water chemistry and mash pH (Kolbach, and the
 charge balance of the mash).
 
-The mass balance of fermentation and the original extract of fermented liquors follow
+The mass balance of fermentation and the original extract of fermented liquids follow
 Balling's relations:
 
 - J. De Clerck, *A Textbook of Brewing*, Chapman & Hall, 1958.

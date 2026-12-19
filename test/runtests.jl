@@ -16,8 +16,8 @@ const goldings = Hop("East Kent Goldings"; alpha = 5u"percent")
 const ale = Culture("English ale"; attenuation = 75u"percent")
 
 # extract equivalent: conserved by fermentation (2.0665 g of extract per g of ethanol)
-extract_equivalent(l::Liquor) = l.extract + 2.0665 * l.alcohol
-extract_equivalent(c::Contents) = extract_equivalent(liquor(c))
+extract_equivalent(l::Liquid) = l.extract + 2.0665 * l.alcohol
+extract_equivalent(c::Contents) = extract_equivalent(liquid(c))
 # the extract a fermentable gives with the given conversion
 extract_of(f::Fermentable, m, conversion = 1.0) =
     conversion * potential_extract(m, f.yield; moisture = f.moisture)
@@ -36,12 +36,12 @@ struct Whirlpool <: BrewQuiver.AbstractTransformation end
 
 @testset "BrewQuiver" begin
 
-@testset "Liquor" begin
+@testset "Liquid" begin
     w = water(20u"L")
     @test volume(w) ≈ 20u"L"
     @test gravity(w) ≈ 1.0u"sg"
-    @test iszero(zero(Liquor))
-    @test volume(zero(Liquor)) == 0u"L"
+    @test iszero(zero(Liquid))
+    @test volume(zero(Liquid)) == 0u"L"
 
     a = wort(20u"L", 1.050u"sg")
     @test volume(a) ≈ 20u"L"
@@ -66,7 +66,7 @@ struct Whirlpool <: BrewQuiver.AbstractTransformation end
     @test 20u"°C" < m.temperature < 80u"°C"
 
     # water and extract → volume, as in BrewingFormulas
-    l = Liquor(; water = 20u"L", extract = 2.5u"kg")
+    l = Liquid(; water = 20u"L", extract = 2.5u"kg")
     @test volume(l) ≈ solution_volume(20u"L", 2.5u"kg")
 end
 
@@ -75,10 +75,10 @@ end
     @test pale.color ≈ uconvert(u"SRM", 3.0u"°L")
     @test Fermentable("x"; potential = 1.037u"sg").yield ≈ 0.8 rtol = 1e-3
     @test_throws ArgumentError Fermentable("x"; yield = 0.8, potential = 1.037u"sg")
-    @test Portion(goldings, 30u"g").amount ≈ 0.03u"kg"
-    @test Portion(ale, 2).amount == 2.0
-    @test_throws DomainError Portion(ale, -1)
-    @test_throws ArgumentError Portion(goldings, 1u"L")
+    @test Addition(goldings, 30u"g").amount ≈ 0.03u"kg"
+    @test Addition(ale, 2).amount == 2.0
+    @test_throws DomainError Addition(ale, -1)
+    @test_throws ArgumentError Addition(goldings, 1u"L")
 end
 
 @testset "Contents" begin
@@ -86,9 +86,9 @@ end
     malt = Contents(pale => 4u"kg")
     hops = Contents(goldings => 30u"g")
     @test iszero(zero(Contents))
-    @test liquor(w) == water(10u"L")
+    @test liquid(w) == water(10u"L")
     @test isempty(solids(w))
-    @test solids(malt) == [Portion(pale, 4u"kg")]
+    @test solids(malt) == [Addition(pale, 4u"kg")]
 
     # mixing merges equal portions; scaling scales everything
     c = w + malt + Contents(pale => 1u"kg") + hops
@@ -112,11 +112,11 @@ end
     @test BrewQuiver.duration_in(At(15u"minute"), 60u"minute") == 45u"minute"
     @test BrewQuiver.duration_in(At(90u"minute"), 60u"minute") == 0u"minute"
 
-    # derived quantities of the liquor
-    x = Contents(wort(20u"L", 1.050u"sg"), [Portion(goldings, 10u"g")])
+    # derived quantities of the liquid
+    x = Contents(wort(20u"L", 1.050u"sg"), [Addition(goldings, 10u"g")])
     @test gravity(x) ≈ 1.050u"sg"
-    @test srm(x) == srm(liquor(x))
-    @test abv(Balling(), x) == abv(Balling(), liquor(x))
+    @test srm(x) == srm(liquid(x))
+    @test abv(Balling(), x) == abv(Balling(), liquid(x))
 end
 
 @testset "Arrows" begin
@@ -132,14 +132,14 @@ end
     # a mash rest: the grain gives its extract, moisture and color, leaving spent grain
     mash = Contents(water(15u"L")) + Contents(pale => 4u"kg") + Contents(invert => 1u"kg")
     rested, rel = transform(MashRest(conversion = 90u"percent"), mash, models)
-    @test liquor(rested).extract ≈ extract_of(pale, 4u"kg", 0.9) + 1u"kg"
-    @test liquor(rested).water ≈ liquor(mash).water + 4u"kg" * pale.moisture
-    @test liquor(rested).color ≈ ustrip(u"lb", 4u"kg") * ustrip(u"°L", pale.color) +
+    @test liquid(rested).extract ≈ extract_of(pale, 4u"kg", 0.9) + 1u"kg"
+    @test liquid(rested).water ≈ liquid(mash).water + 4u"kg" * pale.moisture
+    @test liquid(rested).color ≈ ustrip(u"lb", 4u"kg") * ustrip(u"°L", pale.color) +
                                  ustrip(u"lb", 1u"kg") * ustrip(u"°L", invert.color)
     @test grist(rested) ≈ 4u"kg"
     @test total_mass(rested) ≈ total_mass(mash)
     @test rel == (water = 0u"kg", co2 = 0u"kg")
-    @test liquor(rested).temperature == 67u"°C"
+    @test liquid(rested).temperature == 67u"°C"
 
     # draining leaves the grain and what it absorbs, and what the vessel retains
     drained, left = BrewQuiver._drain(Drain(absorption = 1u"L/kg", retain = 1u"L"), rested,
@@ -158,14 +158,14 @@ end
     (b1, r1), (b2, r2), (b3, _) = after(early), after(late), after(early + late)
     @test r1.water ≈ 4u"L" * BrewingFormulas.WATER_DENSITY_20C
     @test volume(b1) ≈ 21u"L" rtol = 2e-3
-    @test liquor(b3).isoalpha ≈ liquor(b1).isoalpha + liquor(b2).isoalpha
-    @test liquor(b1).isoalpha > liquor(b2).isoalpha > 0u"mg"
+    @test liquid(b3).isoalpha ≈ liquid(b1).isoalpha + liquid(b2).isoalpha
+    @test liquid(b1).isoalpha > liquid(b2).isoalpha > 0u"mg"
     @test total_mass(b3) + r1.water ≈ total_mass(w + early + late)
 
     # chilling changes the temperature only
-    hot = Contents(wort(20u"L", 1.050u"sg"; temperature = 100u"°C"), [Portion(goldings, 10u"g")])
+    hot = Contents(wort(20u"L", 1.050u"sg"; temperature = 100u"°C"), [Addition(goldings, 10u"g")])
     cold, rc = transform(Chill(temperature = 18u"°C"), hot, models)
-    @test liquor(cold).temperature ≈ 18u"°C"
+    @test liquid(cold).temperature ≈ 18u"°C"
     @test cold ≈ with_temperature(hot, 18u"°C")
     @test rc == (water = 0u"kg", co2 = 0u"kg")
 
@@ -177,7 +177,7 @@ end
     @test only(solids(f)) isa YeastCake
 
     # priming and forced carbonation
-    beer = Contents(liquor(f))
+    beer = Contents(liquid(f))
     s = priming_mass(beer, 2.5u"vols")
     primed, _ = transform(Prime(), beer + Contents(dextrose => s), models)
     @test carbonation(primed) ≈ 2.5u"vols"
@@ -236,7 +236,7 @@ end
     runnings = [only(res[n => :kettle]).moved for n in (:rested, :grain_bed)]
     @test gravity(runnings[1]) > gravity(runnings[2])
     dissolved = extract_of(pale, 4.5u"kg", 0.95) + extract_of(crystal, 0.3u"kg", 0.95)
-    @test liquor(res[:kettle]).extract + liquor(leftover(res, :grain_bed)).extract ≈ dissolved
+    @test liquid(res[:kettle]).extract + liquid(leftover(res, :grain_bed)).extract ≈ dissolved
 
     # boil: 4 L evaporated in one hour, the hops become hop matter
     @test volume(res[:kettle]) - volume(res[:wort]) ≈ 4u"L" rtol = 1e-2
@@ -245,8 +245,8 @@ end
     @test 15u"IBU" < ibu(res[:wort]) < 30u"IBU"
     @test only(solids(leftover(res, :chilled))) isa HopMatter
     @test volume(leftover(res, :chilled)) ≈ 1u"L"
-    @test liquor(res[:wort]).temperature ≈ 100u"°C"
-    @test liquor(res[:fermentor]).temperature ≈ 18u"°C"                 # chilled
+    @test liquid(res[:wort]).temperature ≈ 100u"°C"
+    @test liquid(res[:fermentor]).temperature ≈ 18u"°C"                 # chilled
     @test res[:chilled] ≈ with_temperature(res[:wort], 18u"°C")
 
     # fermentation: the attenuation of the culture, with Balling's relations
@@ -274,7 +274,7 @@ end
     # (up to the bottling: the priming sugar is fermented by molar ratios, not by Balling)
     @test sum(extract_equivalent(c) for (n, c) in leftovers(res) if n != :bottles) +
           extract_equivalent(racked) ≈ dissolved
-    @test sum(c -> liquor(c).color, left) ≈
+    @test sum(c -> liquid(c).color, left) ≈
           (ustrip(u"lb", 4.5u"kg") * 3 + ustrip(u"lb", 0.3u"kg") * 60) rtol = 1e-12
 
     # other models
@@ -549,7 +549,7 @@ end
     left = collect(values(leftovers(res)))
     dissolved = extract_of(pale, 75u"kg", 0.95) + extract_of(crystal, 3u"kg", 0.95) + 4u"kg"
     @test sum(extract_equivalent, left) ≈ dissolved
-    @test sum(c -> liquor(c).color, left) ≈
+    @test sum(c -> liquid(c).color, left) ≈
           ustrip(u"lb", 75u"kg") * 3 + ustrip(u"lb", 3u"kg") * 60 +
           ustrip(u"lb", 4u"kg") * ustrip(u"°L", invert.color)
     @test all(iszero(leftover(res, n)) for n in (:goldings, :invert))
@@ -830,7 +830,7 @@ end
     @test ibu(after(Boil(), Remaining(0minute))) == 0u"IBU"
     flameout = after(stand, Remaining(0minute))
     @test ibu(flameout) > 0u"IBU"
-    @test liquor(flameout).temperature ≈ 80u"°C"
+    @test liquid(flameout).temperature ≈ 80u"°C"
     @test ibu(after(Boil(stand = 20minute, stand_temperature = 95u"°C"), Remaining(0minute))) > ibu(flameout)
     @test ibu(after(stand, Remaining(60minute))) > ibu(after(Boil(), Remaining(60minute)))
     # boiled for f × 20 minutes: as a hop boiled that long
@@ -870,7 +870,7 @@ end
     connect!(q, :decoction_boiled => :mash_2_in)
     connect!(q, :mash_2_in => :mash_2, MashRest(temperature = 65u"°C", time = 60minute))
     res = brew(q)
-    @test liquor(res[:mash_2_in]).temperature ≈ 65u"°C"                # back at the next rest
+    @test liquid(res[:mash_2_in]).temperature ≈ 65u"°C"                # back at the next rest
     @test grist(res[:decoction]) ≈ fraction * 5u"kg"
     @test conserved(res, q)
     t = timeline(q)
@@ -884,7 +884,7 @@ end
     q[:beer => :bottling] = Drain(retain = 1u"L", hop_absorption = 5u"L/kg")
     res = brew(q)
     @test volume(leftover(res, :beer)) ≈ 1u"L" + 0.1u"kg" * 5u"L/kg"
-    @test any(s -> s isa Portion{Hop}, solids(leftover(res, :beer)))
+    @test any(s -> s isa Addition{Hop}, solids(leftover(res, :beer)))
     @test ibu(res[:beer]) ≈ ibu(brew(single_batch())[:beer])       # no bitterness from dry hops
     @test only(timeline(q)[:dry_hops => :fermentor]).start == 120minute + 11u"d"
     @test conserved(res, q)
@@ -990,12 +990,12 @@ end
     @test profile(Contents(w) + gypsum).calcium ≈ 50u"mg/L" + ions(Gypsum(), 5u"g", 16u"L").calcium rtol = 1e-3
     lactic = Contents(Acid(LacticAcid()) => 2u"mL")
     @test total_mass(lactic) ≈ 2u"mL" * 1.21u"g/mL"
-    @test liquor(lactic).minerals.alkalinity ≈ -acid_milliequivalents(LacticAcid(), 2u"mL") * 50.043u"mg" rtol = 1e-4
+    @test liquid(lactic).minerals.alkalinity ≈ -acid_milliequivalents(LacticAcid(), 2u"mL") * 50.043u"mg" rtol = 1e-4
     @test residual_alkalinity(Contents(w) + lactic) < residual_alkalinity(w)
     @test Salt(Gypsum()).name == "Gypsum" && Acid(LacticAcid()).name == "Lactic acid 88.0%"
     @test sprint(show, gypsum) == "Contents(1.2 g Ca, 2.8 g SO₄)"
 
-    # the minerals go with the liquor: drained, concentrated by the boil, conserved
+    # the minerals go with the liquid: drained, concentrated by the boil, conserved
     q = single_batch()
     q[:strike_water] = water(16u"L"; temperature = 75u"°C", profile = p)
     q[:sparge_water] = water(14u"L"; temperature = 80u"°C", profile = p)
@@ -1005,7 +1005,7 @@ end
     res = brew(q)
     @test conserved(res, q)
     @test profile(res[:wort]).calcium > profile(res[:kettle]).calcium            # evaporation
-    m(c) = liquor(c).minerals
+    m(c) = liquid(c).minerals
     total(f) = sum(f(m(c)) for c in values(leftovers(res)))
     @test total(x -> x.calcium) ≈ 30u"L" * 50u"mg/L" + ions(Gypsum(), 5u"g", 1u"L").calcium * 1u"L"
     @test total(x -> x.sulfate) ≈ 30u"L" * 60u"mg/L" + ions(Gypsum(), 5u"g", 1u"L").sulfate * 1u"L"
@@ -1117,6 +1117,14 @@ end
     @test only(solids(q[:burlington_ale].initial)).ingredient.attenuation ≈ 0.75   # the default
 end
 
+@testset "Deprecated names" begin
+    quietly(f) = with_logger(f, NullLogger())
+    @test quietly(() -> BrewQuiver.Liquor) === Liquid
+    @test quietly(() -> BrewQuiver.Portion) === Addition
+    c = Contents(water(10u"L"))
+    @test quietly(() -> BrewQuiver.liquor(c)) == liquid(c) == quietly(() -> c.liquor)
+end
+
 include("beerjson.jl")
 # Files of quivers: JGF documents with BeerJSON ingredients, read back to the same brew
 
@@ -1160,7 +1168,7 @@ end
     # a JGF document, with BeerJSON records of the ingredients and the values of the brew
     doc = BrewQuiver.JSON.parsefile(path)
     g = doc["graph"]
-    @test g["directed"] && g["metadata"]["format_version"] == 1
+    @test g["directed"] && g["metadata"]["format_version"] == 2
     @test length(g["nodes"]) == length(nodes(q)) && length(g["edges"]) == length(arrows(q))
     @test Set(x["name"] for x in g["metadata"]["ingredients"]["fermentables"]) ==
           Set(["Pale ale malt", "Crystal 60", "Corn sugar", "Roast barley"])
@@ -1197,7 +1205,12 @@ end
     add!(odd, :whirled)
     connect!(odd, :bottles => :whirled, Whirlpool())
     @test_throws ArgumentError writejson(IOBuffer(), odd)                 # not registered
-    newer = replace(s, r"\"format_version\": *1" => "\"format_version\": 99")
+    newer = replace(s, r"\"format_version\": *2" => "\"format_version\": 99")
+    # version 1 of the format, with `Liquor` and `Portion`, is still read
+    old = replace(s, "\"Liquid\"" => "\"Liquor\"", "\"Addition\"" => "\"Portion\"",
+                  "\"liquid\":" => "\"liquor\":", r"\"format_version\": *2" => "\"format_version\": 1")
+    @test occursin("\"Portion\"", old) && occursin("\"liquor\":", old)
+    @test samebrew(q, readjson(Quiver, IOBuffer(old)))
     @test_throws ArgumentError readjson(Quiver, IOBuffer(newer))
     @test_throws ArgumentError readjson(Quiver, IOBuffer("{\"nodes\": {}}"))
 

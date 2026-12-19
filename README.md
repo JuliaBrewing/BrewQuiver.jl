@@ -25,7 +25,7 @@ the API reference.
 
 ## Design
 
-- **`Contents`**, the state of a node, holds *conserved* quantities only: a `Liquor` (the
+- **`Contents`**, the state of a node, holds *conserved* quantities only: a `Liquid` (the
   masses of water, extract, alcohol, iso-alpha acids and CO₂, color units in lb·°L, and the
   temperature) and solids (ingredients as added, spent grain, hop matter, yeast). Mixing is
   `+` and splitting is scaling by a fraction, so both are exact. The volume (at 20 °C),
@@ -82,7 +82,7 @@ the processes. See [`examples/beerjson_recipe.jl`](examples/beerjson_recipe.jl).
 
 ## Water chemistry
 
-Liquors carry their dissolved `Minerals` (calcium, magnesium, sodium, chloride, sulfate and
+Liquids carry their dissolved `Minerals` (calcium, magnesium, sodium, chloride, sulfate and
 alkalinity), conserved like everything else: they mix, drain, and concentrate in the boil.
 Water has a `WaterProfile`; salts and acids are lots that dissolve where they are added; and
 `mash_ph` estimates the pH of the mash of a node before its mash rest, from the distilled
@@ -133,7 +133,7 @@ library of the same name: the moisture of fermentables, and the attenuation of c
 
 `shares(res, q, product)` gives the share of each lot (ingredient or water) used for a
 product, and `attribution(res, q, product)` the share of every node: the fraction of its
-contents that goes into making the product, following the liquor, with what is left behind
+contents that goes into making the product, following the liquid, with what is left behind
 (spent grain, trub, yeast cake) allocated to the products it serves. In a parti-gyle, the
 shares of each lot among the beers add up to what was used of it.
 
@@ -257,7 +257,7 @@ vesselchart(s; to = 13u"hr")
 ## References
 
 The formulas are those of BrewingFormulas, whose `REFERENCES.md` lists their sources. The
-mass balance of fermentation and the original extract of fermented liquors follow Balling's
+mass balance of fermentation and the original extract of fermented liquids follow Balling's
 relations (J. De Clerck, *A Textbook of Brewing*, 1958; M. L. Hall, "Brew By the Numbers",
 *Zymurgy*, Summer 1995; J. Šavel et al., *Kvasny prumysl* 66 (2020) 239–244).
 

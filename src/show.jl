@@ -2,7 +2,7 @@
 
 _r(x, d = 1) = round(ustrip(x); digits = d)
 
-function _summary(io::IO, l::Liquor; eq = DEFAULT_MODELS.gravity, color = DEFAULT_MODELS.color)
+function _summary(io::IO, l::Liquid; eq = DEFAULT_MODELS.gravity, color = DEFAULT_MODELS.color)
     if iszero(mass(l))
         print(io, "empty")
         return
@@ -18,10 +18,10 @@ function _summary(io::IO, l::Liquor; eq = DEFAULT_MODELS.gravity, color = DEFAUL
     print(io, ", ", _r(l.temperature), " °C")
 end
 
-Base.show(io::IO, l::Liquor) = (print(io, "Liquor("); _summary(io, l); print(io, ")"))
+Base.show(io::IO, l::Liquid) = (print(io, "Liquid("); _summary(io, l); print(io, ")"))
 
-function Base.show(io::IO, ::MIME"text/plain", l::Liquor)
-    println(io, "Liquor: ", _r(volume(l), 2), " L at ", _r(l.temperature), " °C")
+function Base.show(io::IO, ::MIME"text/plain", l::Liquid)
+    println(io, "Liquid: ", _r(volume(l), 2), " L at ", _r(l.temperature), " °C")
     println(io, "  gravity:     ", round(ustrip(gravity(l)); digits = 4), " sg (",
             _r(_extracts(l)[3] * u"°P", 2), " °P apparent, ", _r(real_extract(l), 2), " °P real)")
     println(io, "  original:    ", round(ustrip(original_gravity(l)); digits = 4), " sg")
@@ -47,7 +47,7 @@ _amount(a::KgQ) = _mass(a)
 _amount(a::Float64) = string(isinteger(a) ? Int(a) : round(a; digits = 3), " ×")
 _amount(a::LQ) = string(_r(a, 2), " L")
 
-Base.show(io::IO, p::Portion) =
+Base.show(io::IO, p::Addition) =
     print(io, _amount(p.amount), " ", p.ingredient.name, _timing(p.timing))
 Base.show(io::IO, r::Residue) = print(io, _mass(r.mass), iszero(r.grist) ? " residue" :
                                       string(" spent grain (from ", _mass(r.grist), " grain)"))
@@ -85,11 +85,11 @@ function _summary(io::IO, c::Contents; kwargs...)
         return
     end
     # (a lot of salt or acid: its minerals, with at most a few grams of water)
-    lot = !iszero(c.liquor.minerals) && mass(c.liquor) < 0.01u"kg"
-    hasliquor = !lot && !iszero(mass(c.liquor))
-    hasliquor && _summary(io, c.liquor; kwargs...)
+    lot = !iszero(c.liquid.minerals) && mass(c.liquid) < 0.01u"kg"
+    hasliquor = !lot && !iszero(mass(c.liquid))
+    hasliquor && _summary(io, c.liquid; kwargs...)
     if lot
-        _minerals(io, c.liquor.minerals)
+        _minerals(io, c.liquid.minerals)
         hasliquor = true
     end
     for (k, s) in enumerate(c.solids)
@@ -100,8 +100,8 @@ end
 Base.show(io::IO, c::Contents) = (print(io, "Contents("); _summary(io, c); print(io, ")"))
 
 function Base.show(io::IO, m::MIME"text/plain", c::Contents)
-    if !iszero(mass(c.liquor))
-        show(io, m, c.liquor)
+    if !iszero(mass(c.liquid))
+        show(io, m, c.liquid)
         isempty(c.solids) || println(io)
     elseif isempty(c.solids)
         print(io, "Contents: empty")

@@ -60,8 +60,9 @@ The document is a JGF graph:
 
 - `"graph"`: `"type": "brewquiver"`, `"directed": true`, and
   - `"metadata"`:
-    - `"format": "BrewQuiver"`, `"format_version"` (1; a newer version is refused by older
-      readers), `"brewquiver_version"`;
+    - `"format": "BrewQuiver"`, `"format_version"` (2; a newer version is refused by older
+      readers; files of version 1, which named `Liquid` and `Addition` `Liquor` and
+      `Portion`, are still read), `"brewquiver_version"`;
     - `"ingredients"`: `"fermentables"`, `"hop_varieties"` and `"cultures"`, as BeerJSON
       catalogue records (`FermentableType`, `VarietyInformation`, `CultureInformation`),
       by name. The buffering of a fermentable is an extra property, `"buffering"`. Two
@@ -79,9 +80,9 @@ The document is a JGF graph:
 
 Quantities are written as in BeerJSON, `{"unit": ..., "value": ...}`, in the units `kg`,
 `g`, `mg`, `l`, `ml`, `min`, `hr`, `day`, `C`, `l/kg`, `l/hr`, `1/hr`, `l/min`, `vols`,
-`SRM`, `mg/l`, `g/ml`, `sg`, `IBU` and `%`. The other values (arrows, timings, liquors,
+`SRM`, `mg/l`, `g/ml`, `sg`, `IBU` and `%`. The other values (arrows, timings, liquids,
 minerals, solids, vessels, priming sugars) are objects of their fields with their
-`"type"`; a [`Portion`](@ref) refers to its ingredient by name. New arrow types are
+`"type"`; an [`Addition`](@ref) refers to its ingredient by name. New arrow types are
 written once registered; see [Extending BrewQuiver](@ref).
 
 A JSON Schema of the format is planned.

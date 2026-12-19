@@ -24,10 +24,10 @@ the same two nodes. Here the graph is acyclic, since brewing goes forward in tim
 
 ## Contents: conserved quantities
 
-The state of a node is a [`Contents`](@ref): a [`Liquor`](@ref) and a list of solids. Both
+The state of a node is a [`Contents`](@ref): a [`Liquid`](@ref) and a list of solids. Both
 hold **conserved quantities only**:
 
-| Liquor field  | What it is                                    | Unit        |
+| Liquid field  | What it is                                    | Unit        |
 |:--------------|:----------------------------------------------|:------------|
 | `water`       | mass of water                                 | kg          |
 | `extract`     | mass of dissolved extract (sugars, dextrins)  | kg          |
@@ -38,7 +38,7 @@ hold **conserved quantities only**:
 | `temperature` | temperature                                   | °C          |
 | `minerals`    | dissolved ions ([`Minerals`](@ref))           | mg          |
 
-Solids are ingredients as added ([`Portion`](@ref), with an amount and a timing), spent
+Solids are ingredients as added ([`Addition`](@ref), with an amount and a timing), spent
 grain ([`Residue`](@ref)), hop matter ([`HopMatter`](@ref)) and yeast ([`YeastCake`](@ref)).
 
 Because every field is an amount, **mixing is addition** (`a + b`, with the temperature
@@ -68,7 +68,7 @@ gravity(diluted)
 Nodes are labelled by symbols and added with [`add!`](@ref):
 
 - **lots** have initial contents: an ingredient and an amount (`pale => 4.5u"kg"`,
-  `us05 => 1` for a count), or a liquor such as `water(16u"L"; temperature = 75u"°C")`;
+  `us05 => 1` for a count), or a liquid such as `water(16u"L"; temperature = 75u"°C")`;
 - **stages** start empty and are filled by arrows: `add!(q, :mash, :rested; vessel =
   :mashtun)`. The `vessel` tags the stages that live in the same vessel, for its
   [equipment](guide/equipment.md) and the [timeline](guide/timeline.md).
@@ -92,6 +92,18 @@ Arrows are added with [`connect!`](@ref) and come in three kinds:
 
 Several arrows may join the same nodes, e.g. two additions from the same lot of hops.
 Arrows that would create a cycle are refused.
+
+## Ingredients, lots, liquid and solids
+
+| Term | What it is | Example |
+|:-----|:-----------|:--------|
+| **ingredient** | what something is, without an amount: a [`Fermentable`](@ref), [`Hop`](@ref), [`Culture`](@ref), [`Salt`](@ref) or [`Acid`](@ref), kept in a [`Library`](@ref) | `Fermentable("Pale ale malt"; ...)` |
+| **lot** | a node where the quiver starts: an ingredient with its amount, or water. The lots are the ingredient list of a recipe | `add!(q, :pale, pale => 4.5u"kg")`, `add!(q, :strike_water, water(16u"L"))` |
+| **liquid** | the dissolved, conserved part of the contents of a node ([`Liquid`](@ref)): water, extract, alcohol, bitterness, color, CO₂, minerals | the wort in the kettle |
+| **solids** | what is not dissolved: ingredients as added ([`Addition`](@ref)), spent grain ([`Residue`](@ref)), [`HopMatter`](@ref), [`YeastCake`](@ref) | the grain in the mash |
+
+Ingredients enter the quiver as additions in the lots, and end up dissolved in the liquid or
+left behind as solids. Salts and acids dissolve as soon as they are added.
 
 ## Brewing
 

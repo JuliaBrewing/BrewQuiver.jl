@@ -8,7 +8,7 @@ beer in the fermentor, ...) and whose arrows are the processes between them: tra
 drains and transformations (mash rests, boils, fermentations, ...). Streams can be split
 and merged, as in parti-gyle brewing or blending.
 
-The state of each node holds conserved quantities (a [`Liquor`](@ref) and solids), so that
+The state of each node holds conserved quantities (a [`Liquid`](@ref) and solids), so that
 mixing and splitting are exact; gravity, alcohol, bitterness and color are computed with
 [BrewingFormulas.jl](https://github.com/JuliaBrewing/BrewingFormulas.jl).
 
@@ -41,7 +41,7 @@ import JSON
 using MetaGraphsNext: MetaGraph, code_for, label_for, edge_labels, inneighbor_labels,
     outneighbor_labels
 
-include("liquor.jl")
+include("liquid.jl")
 include("ingredients.jl")
 include("contents.jl")
 include("arrows.jl")
@@ -57,9 +57,10 @@ include("files.jl")
 include("timeline.jl")
 include("solve.jl")
 include("show.jl")
+include("deprecated.jl")
 
-# liquors
-export Liquor, water, wort, mass, volume, gravity, original_gravity, carbonation
+# liquids
+export Liquid, water, wort, mass, volume, gravity, original_gravity, carbonation
 export Minerals, WaterProfile, profile
 export with_temperature
 
@@ -67,8 +68,8 @@ export with_temperature
 export AbstractIngredient, Fermentable, Hop, Culture, Salt, Acid, HOP_FORM_FACTORS
 
 # contents
-export Contents, liquor, solids, total_mass, grist
-export AbstractSolid, Portion, Residue, HopMatter, YeastCake
+export Contents, liquid, solids, total_mass, grist
+export AbstractSolid, Addition, Residue, HopMatter, YeastCake
 export AbstractTiming, Remaining, At
 
 # arrows
