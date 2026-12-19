@@ -94,7 +94,7 @@ print(String(take!(io)))</code></pre><pre class="documenter-example-output"><cod
       },
       &quot;equipment&quot;: {},
       &quot;format&quot;: &quot;BrewQuiver&quot;,
-      &quot;format_version&quot;: 2,
+      &quot;format_version&quot;: 3,
       &quot;ingredients&quot;: {
         &quot;cultures&quot;: [],
         &quot;fermentables&quot;: [],
@@ -127,6 +127,10 @@ print(String(take!(io)))</code></pre><pre class="documenter-example-output"><cod
               &quot;color&quot;: 0.0,
               &quot;extract&quot;: {
                 &quot;unit&quot;: &quot;kg&quot;,
+                &quot;value&quot;: 0.0
+              },
+              &quot;heat&quot;: {
+                &quot;unit&quot;: &quot;kJ&quot;,
                 &quot;value&quot;: 0.0
               },
               &quot;isoalpha&quot;: {
@@ -164,10 +168,6 @@ print(String(take!(io)))</code></pre><pre class="documenter-example-output"><cod
                 },
                 &quot;type&quot;: &quot;Minerals&quot;
               },
-              &quot;temperature&quot;: {
-                &quot;unit&quot;: &quot;C&quot;,
-                &quot;value&quot;: 20.0
-              },
               &quot;type&quot;: &quot;Liquid&quot;,
               &quot;water&quot;: {
                 &quot;unit&quot;: &quot;kg&quot;,
@@ -185,6 +185,10 @@ print(String(take!(io)))</code></pre><pre class="documenter-example-output"><cod
                 &quot;type&quot;: &quot;Addition&quot;
               }
             ],
+            &quot;solids_heat&quot;: {
+              &quot;unit&quot;: &quot;kJ&quot;,
+              &quot;value&quot;: 0.0
+            },
             &quot;type&quot;: &quot;Contents&quot;
           },
           &quot;rank&quot;: 2
@@ -261,7 +265,7 @@ print(String(take!(io)))</code></pre><pre class="documenter-example-output"><cod
             },
             &quot;temperature&quot;: {
               &quot;unit&quot;: &quot;C&quot;,
-              &quot;value&quot;: 99.99999999999999
+              &quot;value&quot;: 99.9510009126908
             },
             &quot;volume&quot;: {
               &quot;unit&quot;: &quot;l&quot;,
@@ -330,6 +334,10 @@ print(String(take!(io)))</code></pre><pre class="documenter-example-output"><cod
                 &quot;unit&quot;: &quot;kg&quot;,
                 &quot;value&quot;: 2.3355642816332884
               },
+              &quot;heat&quot;: {
+                &quot;unit&quot;: &quot;kJ&quot;,
+                &quot;value&quot;: 6554.0417431784135
+              },
               &quot;isoalpha&quot;: {
                 &quot;unit&quot;: &quot;mg&quot;,
                 &quot;value&quot;: 0.0
@@ -365,10 +373,6 @@ print(String(take!(io)))</code></pre><pre class="documenter-example-output"><cod
                 },
                 &quot;type&quot;: &quot;Minerals&quot;
               },
-              &quot;temperature&quot;: {
-                &quot;unit&quot;: &quot;C&quot;,
-                &quot;value&quot;: 100.0
-              },
               &quot;type&quot;: &quot;Liquid&quot;,
               &quot;water&quot;: {
                 &quot;unit&quot;: &quot;kg&quot;,
@@ -376,6 +380,10 @@ print(String(take!(io)))</code></pre><pre class="documenter-example-output"><cod
               }
             },
             &quot;solids&quot;: [],
+            &quot;solids_heat&quot;: {
+              &quot;unit&quot;: &quot;kJ&quot;,
+              &quot;value&quot;: 0.0
+            },
             &quot;type&quot;: &quot;Contents&quot;
           },
           &quot;rank&quot;: 1
@@ -384,4 +392,4 @@ print(String(take!(io)))</code></pre><pre class="documenter-example-output"><cod
     },
     &quot;type&quot;: &quot;brewquiver&quot;
   }
-}</code></pre><p>The document is a JGF graph:</p><ul><li><code>&quot;graph&quot;</code>: <code>&quot;type&quot;: &quot;brewquiver&quot;</code>, <code>&quot;directed&quot;: true</code>, and<ul><li><code>&quot;metadata&quot;</code>:<ul><li><code>&quot;format&quot;: &quot;BrewQuiver&quot;</code>, <code>&quot;format_version&quot;</code> (2; a newer version is refused by older readers; files of version 1, which named <code>Liquid</code> and <code>Addition</code> <code>Liquor</code> and <code>Portion</code>, are still read), <code>&quot;brewquiver_version&quot;</code>;</li><li><code>&quot;ingredients&quot;</code>: <code>&quot;fermentables&quot;</code>, <code>&quot;hop_varieties&quot;</code> and <code>&quot;cultures&quot;</code>, as BeerJSON catalogue records (<code>FermentableType</code>, <code>VarietyInformation</code>, <code>CultureInformation</code>), by name. The buffering of a fermentable is an extra property, <code>&quot;buffering&quot;</code>. Two different ingredients cannot have the same name in a file.</li><li><code>&quot;equipment&quot;</code>: the vessels by name;</li><li><code>&quot;computed&quot;</code> (optional): the <code>&quot;models&quot;</code> of the brew.</li></ul></li><li><code>&quot;nodes&quot;</code>: by label, each with a <code>&quot;label&quot;</code> and a <code>&quot;metadata&quot;</code> holding<ul><li><code>&quot;rank&quot;</code>: the order of construction;</li><li><code>&quot;vessel&quot;</code>, if any;</li><li><code>&quot;initial&quot;</code>: the initial contents, omitted for the stages that start empty;</li><li><code>&quot;view&quot;</code>: the node view, if not empty;</li><li><code>&quot;computed&quot;</code> (optional): the values of the brew.</li></ul></li><li><code>&quot;edges&quot;</code>: one per arrow, in order, with <code>&quot;source&quot;</code>, <code>&quot;target&quot;</code>, <code>&quot;relation&quot;</code> (the type of the arrow) and <code>&quot;metadata&quot;: {&quot;arrow&quot;: ...}</code>.</li></ul></li></ul><p>Quantities are written as in BeerJSON, <code>{&quot;unit&quot;: ..., &quot;value&quot;: ...}</code>, in the units <code>kg</code>, <code>g</code>, <code>mg</code>, <code>l</code>, <code>ml</code>, <code>min</code>, <code>hr</code>, <code>day</code>, <code>C</code>, <code>l/kg</code>, <code>l/hr</code>, <code>1/hr</code>, <code>l/min</code>, <code>vols</code>, <code>SRM</code>, <code>mg/l</code>, <code>g/ml</code>, <code>sg</code>, <code>IBU</code> and <code>%</code>. The other values (arrows, timings, liquids, minerals, solids, vessels, priming sugars) are objects of their fields with their <code>&quot;type&quot;</code>; an <a href="../../api/#BrewQuiver.Addition"><code>Addition</code></a> refers to its ingredient by name. New arrow types are written once registered; see <a href="../extending/#Extending-BrewQuiver">Extending BrewQuiver</a>.</p><p>A JSON Schema of the format is planned.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../library/">« Ingredient library</a><a class="docs-footer-nextpage" href="../extending/">Extending BrewQuiver »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Saturday 19 December 2026 12:15">Saturday 19 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+}</code></pre><p>The document is a JGF graph:</p><ul><li><code>&quot;graph&quot;</code>: <code>&quot;type&quot;: &quot;brewquiver&quot;</code>, <code>&quot;directed&quot;: true</code>, and<ul><li><code>&quot;metadata&quot;</code>:<ul><li><code>&quot;format&quot;: &quot;BrewQuiver&quot;</code>, <code>&quot;format_version&quot;</code> (3; a newer version is refused by older readers; files of version 2, which have the <code>temperature</code> of each liquid instead of its <code>heat</code> and no <code>solids_heat</code> in the contents, and of version 1, which also named <code>Liquid</code> and <code>Addition</code> <code>Liquor</code> and <code>Portion</code>, are still read: the temperatures become heats, and the solids are at the temperature of their liquid), <code>&quot;brewquiver_version&quot;</code>;</li><li><code>&quot;ingredients&quot;</code>: <code>&quot;fermentables&quot;</code>, <code>&quot;hop_varieties&quot;</code> and <code>&quot;cultures&quot;</code>, as BeerJSON catalogue records (<code>FermentableType</code>, <code>VarietyInformation</code>, <code>CultureInformation</code>), by name. The buffering of a fermentable is an extra property, <code>&quot;buffering&quot;</code>. Two different ingredients cannot have the same name in a file.</li><li><code>&quot;equipment&quot;</code>: the vessels by name;</li><li><code>&quot;computed&quot;</code> (optional): the <code>&quot;models&quot;</code> of the brew.</li></ul></li><li><code>&quot;nodes&quot;</code>: by label, each with a <code>&quot;label&quot;</code> and a <code>&quot;metadata&quot;</code> holding<ul><li><code>&quot;rank&quot;</code>: the order of construction;</li><li><code>&quot;vessel&quot;</code>, if any;</li><li><code>&quot;initial&quot;</code>: the initial contents, omitted for the stages that start empty;</li><li><code>&quot;view&quot;</code>: the node view, if not empty;</li><li><code>&quot;computed&quot;</code> (optional): the values of the brew.</li></ul></li><li><code>&quot;edges&quot;</code>: one per arrow, in order, with <code>&quot;source&quot;</code>, <code>&quot;target&quot;</code>, <code>&quot;relation&quot;</code> (the type of the arrow) and <code>&quot;metadata&quot;: {&quot;arrow&quot;: ...}</code>.</li></ul></li></ul><p>Quantities are written as in BeerJSON, <code>{&quot;unit&quot;: ..., &quot;value&quot;: ...}</code>, in the units <code>kg</code>, <code>g</code>, <code>mg</code>, <code>l</code>, <code>ml</code>, <code>min</code>, <code>hr</code>, <code>day</code>, <code>C</code>, <code>l/kg</code>, <code>l/hr</code>, <code>1/hr</code>, <code>l/min</code>, <code>vols</code>, <code>SRM</code>, <code>mg/l</code>, <code>g/ml</code>, <code>sg</code>, <code>IBU</code> and <code>%</code>. The other values (arrows, timings, liquids, minerals, solids, vessels, priming sugars) are objects of their fields with their <code>&quot;type&quot;</code>; an <a href="../../api/#BrewQuiver.Addition"><code>Addition</code></a> refers to its ingredient by name. New arrow types are written once registered; see <a href="../extending/#Extending-BrewQuiver">Extending BrewQuiver</a>.</p><p>A JSON Schema of the format is planned.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../library/">« Ingredient library</a><a class="docs-footer-nextpage" href="../extending/">Extending BrewQuiver »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Saturday 19 December 2026 14:29">Saturday 19 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
