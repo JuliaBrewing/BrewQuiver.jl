@@ -16,7 +16,7 @@ end
     ArrowResult
 
 The result of an arrow in a brew: the contents it `moved` to its destination and what it
-`released` from the quiver, a NamedTuple `(water, co2)` of masses.
+`released` from the quiver, a NamedTuple `(water, co2, heat)` (see [`released`](@ref)).
 """
 struct ArrowResult
     moved::Contents
@@ -63,16 +63,40 @@ leftovers(r::BrewResult) =
 """
     released(res::BrewResult)
 
-The total released from the quiver by its arrows, as a NamedTuple `(water, co2)` of masses:
-the water evaporated and the CO₂ escaped (net of the CO₂ taken in by forced carbonation).
+The total released from the quiver by its arrows, as a NamedTuple `(water, co2, heat)`: the
+masses of water evaporated and of CO₂ escaped (net of the CO₂ taken in by forced
+carbonation), and the heat given off to the environment by the transformations (negative
+when they take it in, to heat a mash or a boil), with what they release.
+
+With the [`leftovers`](@ref), they account for all the initial contents: the initial total
+mass is the mass left plus `water + co2`, and the initial [`heat`](@ref) is the heat left
+plus `heat`.
 """
 function released(r::BrewResult)
-    w, c = 0.0u"kg", 0.0u"kg"
+    w, c, h = 0.0u"kg", 0.0u"kg", 0.0u"kJ"
     for v in values(r.arrows), a in v
         w += a.released.water
         c += a.released.co2
+        h += a.released.heat
     end
-    return (water = w, co2 = c)
+    return (water = w, co2 = c, heat = h)
+end
+
+"""
+    rest_temperatures(res::BrewResult, q::Quiver)
+
+The temperatures of the mash rests of `q`, as a vector of NamedTuples `(node, mixed, rest)`
+in the order of the brew: for each [`MashRest`](@ref) from the node `node`, the temperature
+`mixed` that its contents reach by the mixing alone (of the strike water and the grain, of
+an infusion or of a decoction with the mash), before the rest brings them to its own
+`temperature`, `rest`.
+"""
+function rest_temperatures(r::BrewResult, q::Quiver)
+    out = @NamedTuple{node::Symbol, mixed::CQ, rest::CQ}[]
+    for n in r.order, (_, _, a) in _outgoing(q, n)
+        a isa MashRest && push!(out, (node = n, mixed = temperature(r[n]), rest = a.temperature))
+    end
+    return out
 end
 
 """
@@ -180,7 +204,8 @@ function _pass(q, label, c::Contents, models)
     if length(outs) == 1 && outs[1][3] isa AbstractTransformation
         d, i, t = outs[1]
         new, rel = transform(t, c, models)
-        results[(d, i)] = ArrowResult(new, rel)
+        # the heat given off, with what was released
+        results[(d, i)] = ArrowResult(new, _released(rel.water, rel.co2, heat(c) - heat(new)))
         return results, zero(Contents)
     end
     # transfers of amounts: uniform parts of the contents

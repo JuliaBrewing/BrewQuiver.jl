@@ -10,7 +10,9 @@ A transformation is a subtype of [`AbstractTransformation`](@ref) that implement
 [`transform`](@ref)`(t, contents, models) -> (contents, released)`: the contents after it,
 and what it released from the quiver, as a NamedTuple `(water, co2)` of masses (negative
 for what it took in). With a `time` field, its [`duration`](@ref) is that time; otherwise
-it implements `duration`.
+it implements `duration`. A transformation that sets a temperature does it with
+[`with_temperature`](@ref); the heat it exchanges with the environment is computed by
+[`brew`](@ref), from the [`heat`](@ref) of the contents before and after it.
 
 A cold crash, which only cools the beer:
 
@@ -29,11 +31,15 @@ add!(q, :crashed; vessel = :fermentor)
 disconnect!(q, :beer => :bottling)
 connect!(q, :beer => :crashed, ColdCrash())
 connect!(q, :crashed => :bottling, Drain())
-liquid(brew(q)[:crashed]).temperature
+res = brew(q)
+(temperature(res[:crashed]), only(res[:beer => :crashed]).released.heat)
 ```
 
 The transformation should conserve mass: what it changes in the contents is either
-released (`water`, `co2`) or moved within them (extract to alcohol, ...). The tests of
+released (`water`, `co2`) or moved within them (extract to alcohol, ...). The heat is
+conserved by construction: what the transformation changes is recorded as exchanged with
+the environment. To move masses without changing the temperature, keep the heat of the
+contents, e.g. `Contents(new_liquid, solids, heat(c) - heat(new_liquid))`. The tests of
 BrewQuiver check the balance of the whole quiver with `leftovers` and `released`; do the
 same for a new arrow.
 

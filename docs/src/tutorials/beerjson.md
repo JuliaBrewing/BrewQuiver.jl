@@ -68,6 +68,37 @@ When a recipe states its own estimates (`original_gravity`, `ibu_estimate`,
 formulas for the hop utilization or the color, and its losses are not always stated.
 Choose the models with `brew(q; models = ...)`.
 
+## Mash temperatures
+
+The mash steps become rests, and [`rest_temperatures`](@ref) shows, for each one, the
+temperature its mash reaches by mixing alone (the heat balance of the water, the grain and
+what was added) next to the temperature of the rest:
+
+```@example bj
+rest_temperatures(res, q)
+```
+
+A decoction mash makes it clearer. Here the recipe is given three steps instead: a protein
+rest, then two decoctions, each of the fraction of the mash that reaches the next step:
+
+```@example bj
+step(name, type, T, t; kw...) = BeerJSON.MashStepType{Int64, Float64}(; name, type,
+    step_temperature = (unit = "C", value = T), step_time = (unit = "min", value = t), kw...)
+decocted = BeerJSON.setfields(recipe; mash = BeerJSON.setfields(recipe.mash; mash_steps = [
+    step("Protein rest", "infusion", 50, 20),
+    step("Saccharification", "decoction", 66, 60),
+    step("Mash out", "decoction", 76, 10)]))
+qd = Quiver(decocted)
+rest_temperatures(brew(qd), qd)
+```
+
+Each decoction is boiled in the kettle (`:decoction_2`, `:decoction_3`) and returned to the
+mash (`:mash_2_in`, `:mash_3_in`). It brings the mash almost to its rest: the water it
+evaporates takes some heat away. The strike water of the recipe has no infusion temperature,
+so the importer gives it the temperature of the first step. With the grain at 20 °C, the
+dough-in then falls short of the protein rest, and the rest heats the mash the rest of the
+way.
+
 ## What the importer reads
 
 - Fermentable, hop, culture and miscellaneous additions, with their timing (mash, boil,

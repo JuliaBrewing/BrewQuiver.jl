@@ -161,8 +161,16 @@ end
     q = quietly(() -> Quiver(r))
     @test volume(q[:infusion_2].initial) ≈ infusion_volume(50u"°C", 66u"°C", 15u"L", malt;
                                                            infusion_temperature = 95u"°C")
-    @test liquid(q[:infusion_2].initial).temperature ≈ 95u"°C"
-    @test conserved(brew(q), q)
+    @test temperature(liquid(q[:infusion_2].initial)) ≈ 95u"°C"
+    res = brew(q)
+    @test conserved(res, q)
+    # the infusion brings the mash to the rest by the mixing, as in the heat balance of
+    # `infusion_volume` (which counts the grain at its mass, before its extract dissolved)
+    rests = rest_temperatures(res, q)
+    @test [r.rest for r in rests] == [50.0u"°C", 66.0u"°C"]
+    @test ustrip(u"°C", rests[2].mixed) ≈ 66 atol = 0.3
+    @test strike_temperature(rests[1].mixed, 20u"°C", 15u"L", malt) ≈
+          temperature(q[:strike_water].initial)
 
     # decoctions: of the fraction reaching the step, and of a given volume for its ramp time
     r = BeerJSON.setfields(base; mash = mash(
@@ -176,7 +184,11 @@ end
     @test only(q[:decoction_3 => :decoction_3_boiled]).time == 20u"minute"
     res = brew(q)
     # (a little less: the decoction evaporates)
-    @test 63 < ustrip(u"°C", liquid(res[:mash_2_in]).temperature) < 65
+    rests = rest_temperatures(res, q)
+    @test [r.node for r in rests] == [:mash, :mash_2_in, :mash_3_in]
+    @test temperature(res[:mash_2_in]) == rests[2].mixed
+    # the fraction of the heat balance, a little short of the rest: the decoction evaporates
+    @test 64 < ustrip(u"°C", rests[2].mixed) < 65
     @test mash_volume(volume(res[:decoction_3]), grist(res[:decoction_3])) ≈ 8u"L" rtol = 0.1
     @test conserved(res, q)
     t = timeline(res, q)

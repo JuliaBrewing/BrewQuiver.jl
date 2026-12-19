@@ -60,9 +60,12 @@ The document is a JGF graph:
 
 - `"graph"`: `"type": "brewquiver"`, `"directed": true`, and
   - `"metadata"`:
-    - `"format": "BrewQuiver"`, `"format_version"` (2; a newer version is refused by older
-      readers; files of version 1, which named `Liquid` and `Addition` `Liquor` and
-      `Portion`, are still read), `"brewquiver_version"`;
+    - `"format": "BrewQuiver"`, `"format_version"` (3; a newer version is refused by older
+      readers; files of version 2, which have the `temperature` of each liquid instead of
+      its `heat` and no `solids_heat` in the contents, and of version 1, which also named
+      `Liquid` and `Addition` `Liquor` and `Portion`, are still read: the temperatures
+      become heats, and the solids are at the temperature of their liquid),
+      `"brewquiver_version"`;
     - `"ingredients"`: `"fermentables"`, `"hop_varieties"` and `"cultures"`, as BeerJSON
       catalogue records (`FermentableType`, `VarietyInformation`, `CultureInformation`),
       by name. The buffering of a fermentable is an extra property, `"buffering"`. Two

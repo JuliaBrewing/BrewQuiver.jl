@@ -35,14 +35,14 @@ hold **conserved quantities only**:
 | `isoalpha`    | mass of iso-alpha acids                       | mg          |
 | `color`       | color units                                   | lb·°L       |
 | `co2`         | mass of dissolved CO₂                         | g           |
-| `temperature` | temperature                                   | °C          |
+| `heat`        | enthalpy relative to 20 °C                    | kJ          |
 | `minerals`    | dissolved ions ([`Minerals`](@ref))           | mg          |
 
 Solids are ingredients as added ([`Addition`](@ref), with an amount and a timing), spent
 grain ([`Residue`](@ref)), hop matter ([`HopMatter`](@ref)) and yeast ([`YeastCake`](@ref)).
 
-Because every field is an amount, **mixing is addition** (`a + b`, with the temperature
-of the mixture) and **splitting is scaling** (`0.3 * c`), and both are exact. Everything a
+Because every field is an amount, **mixing is addition** (`a + b`) and **splitting is
+scaling** (`0.3 * c`), and both are exact. Everything a
 brewer usually reads off a wort, its volume at 20 °C, gravity, original gravity, ABV, IBU,
 color, carbonation, is *derived* from these amounts with BrewingFormulas:
 
@@ -62,6 +62,33 @@ half = 0.5 * w
 diluted = w + water(5u"L")
 gravity(diluted)
 ```
+
+### Heat and temperature
+
+The temperature is derived too, from the **heat**: the enthalpy relative to
+[`REFERENCE_TEMPERATURE`](@ref), 20 °C, the temperature at which volumes are taken. The
+heat capacity of a liquid ([`heat_capacity`](@ref)) is that of its water, extract and
+ethanol, with the specific heats of BrewingFormulas (`WATER_SPECIFIC_HEAT`,
+`EXTRACT_SPECIFIC_HEAT`, `ETHANOL_SPECIFIC_HEAT`); the solids have the specific heat of
+grain, `GRAIN_HEAT` times that of water. Mixing adds the heats, and the temperature of the
+mixture is the one of the heat balance, as in the strike-water calculations of brewers:
+
+```@example concepts
+hot, cold = water(10u"L"; temperature = 80u"°C"), water(30u"L"; temperature = 20u"°C")
+temperature(hot + cold)
+```
+
+```@example concepts
+pale = Fermentable("Pale ale malt"; yield = 80u"percent", color = 3u"°L")
+mash = Contents(water(16u"L"; temperature = 75u"°C")) + Contents(pale => 4.8u"kg")
+temperature(mash)
+```
+
+The solids of a node share the temperature of its liquid ([`temperature`](@ref) of the
+contents); lots of ingredients are at 20 °C unless given another one with
+[`with_temperature`](@ref). Transformations that set a temperature (a mash rest, a boil, a
+stand, a chill, a fermentation) exchange heat with the environment to reach it, and
+[`rest_temperatures`](@ref) tells what each mash rest reached by the mixing alone.
 
 ## Nodes
 
@@ -110,14 +137,15 @@ left behind as solids. Salts and acids dissolve as soon as they are added.
 [`brew`](@ref) computes all the nodes in topological order and returns a
 [`BrewResult`](@ref): `res[label]` is the contents of a node, and `res[source =>
 destination]` what its arrows did ([`ArrowResult`](@ref)s). What no arrow takes from a node is
-its [`leftover`](@ref), and what the arrows release from the quiver (evaporated water, CO₂)
-is [`released`](@ref). Over the whole quiver,
+its [`leftover`](@ref), and what the arrows release from the quiver (evaporated water, CO₂,
+and the heat the transformations give off or take in) is [`released`](@ref). Over the
+whole quiver,
 
 ```math
 \sum \text{initial contents} = \sum \text{leftovers} + \text{released},
 ```
 
-which the tests check for every brew. The [`products`](@ref) are the nodes nothing leaves.
+for the masses and for the heat, which the tests check for every brew. The [`products`](@ref) are the nodes nothing leaves.
 
 After a change of a node or an arrow, [`rebrew!`](@ref) recomputes only what is downstream
 of it.

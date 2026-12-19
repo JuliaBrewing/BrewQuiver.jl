@@ -13,7 +13,9 @@ All the techniques below are built from the same few arrows; no special process 
 
 A step mash is a chain of [`MashRest`](@ref)s in the mash tun, with infusions of water
 before them. The **first** rest converts the grain; the next ones bring the mash to their
-temperature (the temperature of a node is the temperature of the mixture that reached it).
+temperature. The temperature of a node is the temperature of the mixture that reached it,
+by the heat balance of its liquid and solids (see [Heat and
+temperature](@ref)); the rest then brings it to its own.
 
 ```@example tech
 q = Quiver()
@@ -26,16 +28,31 @@ connect!(q, :mash => :protein_rest, MashRest(temperature = 52u"°C", time = 15u"
 connect!(q, [:protein_rest, :infusion] => :sacch)
 connect!(q, :sacch => :mashout, MashRest(temperature = 66u"°C", time = 60u"minute"))
 res = brew(q)
-(res[:sacch].liquid.temperature, res[:mashout].liquid.temperature, gravity(res[:mashout]))
+(temperature(res[:sacch]), temperature(res[:mashout]), gravity(res[:mashout]))
 ```
 
 The infusion brings the mash to the temperature of the mixture; the rest then holds it at
-its own temperature, heating as needed.
+its own temperature, heating as needed. [`rest_temperatures`](@ref) compares, for each
+rest, the temperature reached by the mixing with the one of the rest:
+
+```@example tech
+rest_temperatures(res, q)
+```
+
+Here the dough-in reaches 51.7 °C and the infusion 65.6 °C, both a little short of their
+rests, which heat the rest of the way. What each rest exchanges with the environment is in the
+`released.heat` of its arrow, in kJ (negative for heating):
+
+```@example tech
+only(res[:sacch => :mashout]).released.heat
+```
 
 ## Decoctions
 
 A decoction takes a part of the mash (a `Transfer` of a fraction) to the kettle, boils it,
-and returns it before the next rest, which it brings to temperature by mixing:
+and returns it before the next rest, which it brings to temperature by mixing. The
+fraction to decoct for a mash of uniform heat capacity is `(T₂ - T₁) / (100 °C - T₁)` by the
+heat balance, 29% to go from 52 °C to 66 °C; here we decoct 35%, the thick part:
 
 ```@example tech
 q = Quiver()
@@ -50,11 +67,14 @@ connect!(q, :rested => :remaining)
 connect!(q, :decoction => :boiled, Boil(time = 15u"minute"))
 connect!(q, [:remaining, :boiled] => :sacch)
 connect!(q, :sacch => :done, MashRest(temperature = 66u"°C", time = 45u"minute"))
-brew(q)[:sacch].liquid.temperature
+res = brew(q)
+rest_temperatures(res, q)
 ```
 
-The boil of a decoction evaporates little (10%/hr, `BrewQuiver.DECOCTION_EVAPORATION`, when
-the vessel gives no rate).
+The 35% decoction brings the mash to 66.9 °C by mixing alone, above the 66 °C of the rest,
+which gives off the difference. The boil of a decoction evaporates little (10%/hr,
+`BrewQuiver.DECOCTION_EVAPORATION`, when the vessel gives no rate). That water leaves
+with its heat, so a decoction falls slightly short of the heat balance.
 
 ## Hop stands
 

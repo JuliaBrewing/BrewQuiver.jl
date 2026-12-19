@@ -28,7 +28,22 @@ function conserved(res, q)
     initial = [q[n].initial for n in nodes(q)]
     left = collect(values(leftovers(res)))
     r = released(res)
-    return sum(total_mass, initial) ≈ sum(total_mass, left) + r.water + r.co2
+    return sum(total_mass, initial) ≈ sum(total_mass, left) + r.water + r.co2 &&
+           heat_balanced(res, q)
+end
+# and the heat: the initial heat is the heat left plus the heat given off
+function heat_balanced(res, q)
+    initial = sum(heat(q[n].initial) for n in nodes(q))
+    left = sum(heat, values(leftovers(res)); init = 0.0u"kJ")
+    scale = sum(c -> abs(heat(c)), (res[n] for n in nodes(q)); init = 1.0u"kJ")
+    return isapprox(initial, left + released(res).heat; atol = 1e-9 * scale)
+end
+
+# every brew of the tests balances its heat
+function brew(q::Quiver; kwargs...)
+    res = BrewQuiver.brew(q; kwargs...)
+    @test heat_balanced(res, q)
+    return res
 end
 
 # an arrow unknown to the files of quivers
@@ -63,7 +78,29 @@ struct Whirlpool <: BrewQuiver.AbstractTransformation end
     @test gravity(m) ≈ specific_gravity(gravity_from_extract(m.extract, volume(m)))
     @test 1.050u"sg" < gravity(m) < 1.080u"sg"
     @test volume(m) ≈ 30u"L" rtol = 1e-3       # volumes are nearly additive
-    @test 20u"°C" < m.temperature < 80u"°C"
+    @test 20u"°C" < temperature(m) < 80u"°C"
+
+    # heat: mixing conserves it, at the temperature of the heat balance
+    @test temperature(water(10u"L"; temperature = 80u"°C") + water(30u"L")) ≈ 35u"°C"
+    ca = WATER_SPECIFIC_HEAT * a.water + EXTRACT_SPECIFIC_HEAT * a.extract
+    cb = WATER_SPECIFIC_HEAT * b.water + EXTRACT_SPECIFIC_HEAT * b.extract
+    @test heat_capacity(a) ≈ ca && heat_capacity(b) ≈ cb
+    # (the textbook mixing temperature, C_a T_a + C_b T_b = (C_a + C_b) T)
+    @test ustrip(u"°C", temperature(m)) ≈ (ca * 20 + cb * 80) / (ca + cb)
+    @test heat(m) ≈ heat(a) + heat(b)
+    @test heat(b) ≈ cb * 60u"K"                          # from 20 °C, the reference
+    @test temperature(0.25b) ≈ 80u"°C" && heat(0.25b) ≈ 0.25heat(b)
+    @test temperature(wort(5u"L", 1.040u"sg"; temperature = 10u"°C") +
+                      wort(5u"L", 1.040u"sg"; temperature = 30u"°C")) ≈ 20u"°C"
+    @test heat_capacity(Liquid(; alcohol = 1u"kg")) ≈ ETHANOL_SPECIFIC_HEAT * 1u"kg"
+    @test temperature(with_temperature(m, 65u"°C")) ≈ 65u"°C"
+    @test temperature(Liquid(; water = 1u"kg", heat = 4.1841u"kJ")) ≈ 21u"°C"
+    @test_throws ArgumentError Liquid(; water = 1u"kg", heat = 1u"kJ", temperature = 30u"°C")
+    # no mass: no heat, at the reference temperature, and nothing changed by mixing it
+    @test temperature(zero(Liquid)) == REFERENCE_TEMPERATURE == 20u"°C"
+    @test temperature(b + zero(Liquid)) ≈ 80u"°C" && temperature(0 * b) == 20u"°C"
+    @test temperature(Liquid(; co2 = 5u"g", temperature = 4u"°C")) == 20u"°C"
+    @test temperature(0 * b + a) ≈ temperature(a)
 
     # water and extract → volume, as in BrewingFormulas
     l = Liquid(; water = 20u"L", extract = 2.5u"kg")
@@ -139,7 +176,7 @@ end
     @test grist(rested) ≈ 4u"kg"
     @test total_mass(rested) ≈ total_mass(mash)
     @test rel == (water = 0u"kg", co2 = 0u"kg")
-    @test liquid(rested).temperature == 67u"°C"
+    @test temperature(liquid(rested)) == 67u"°C"
 
     # draining leaves the grain and what it absorbs, and what the vessel retains
     drained, left = BrewQuiver._drain(Drain(absorption = 1u"L/kg", retain = 1u"L"), rested,
@@ -165,7 +202,7 @@ end
     # chilling changes the temperature only
     hot = Contents(wort(20u"L", 1.050u"sg"; temperature = 100u"°C"), [Addition(goldings, 10u"g")])
     cold, rc = transform(Chill(temperature = 18u"°C"), hot, models)
-    @test liquid(cold).temperature ≈ 18u"°C"
+    @test temperature(liquid(cold)) ≈ 18u"°C"
     @test cold ≈ with_temperature(hot, 18u"°C")
     @test rc == (water = 0u"kg", co2 = 0u"kg")
 
@@ -245,9 +282,25 @@ end
     @test 15u"IBU" < ibu(res[:wort]) < 30u"IBU"
     @test only(solids(leftover(res, :chilled))) isa HopMatter
     @test volume(leftover(res, :chilled)) ≈ 1u"L"
-    @test liquid(res[:wort]).temperature ≈ 100u"°C"
-    @test liquid(res[:fermentor]).temperature ≈ 18u"°C"                 # chilled
+    @test temperature(liquid(res[:wort])) ≈ 100u"°C"
+    @test temperature(liquid(res[:fermentor])) ≈ 18u"°C"                 # chilled
     @test res[:chilled] ≈ with_temperature(res[:wort], 18u"°C")
+
+    # heat: doughing in, the strike water and the grain reach a common temperature, by the
+    # heat balance of the strike temperature (Palmer's, with the relative heat of the grain)
+    mixed = temperature(res[:mash])
+    @test 20u"°C" < mixed < 75u"°C"
+    @test strike_temperature(mixed, 20u"°C", 16u"L", grain) ≈ 75u"°C"
+    @test temperature(liquid(res[:mash])) ≈ mixed                    # the grain as hot
+    @test rest_temperatures(res, q) == [(node = :mash, mixed = mixed, rest = 67.0u"°C")]
+    # what the transformations exchange with the environment: the mash rest gives off heat
+    # (the mix is above 67 °C), the boil takes it in, the chill gives it off
+    @test mixed > 67u"°C"
+    exchanged(a, b) = only(res[a => b]).released.heat
+    @test exchanged(:mash, :rested) > 0u"kJ" && exchanged(:kettle, :wort) < 0u"kJ"
+    @test exchanged(:wort, :chilled) ≈ heat(res[:wort]) - heat(res[:chilled]) > 0u"kJ"
+    @test all(r -> iszero(r.released.heat), res[:rested => :kettle])            # a drain
+    @test heat_balanced(res, q)
 
     # fermentation: the attenuation of the culture, with Balling's relations
     wort_in = res[:fermentor]
@@ -830,7 +883,7 @@ end
     @test ibu(after(Boil(), Remaining(0minute))) == 0u"IBU"
     flameout = after(stand, Remaining(0minute))
     @test ibu(flameout) > 0u"IBU"
-    @test liquid(flameout).temperature ≈ 80u"°C"
+    @test temperature(liquid(flameout)) ≈ 80u"°C"
     @test ibu(after(Boil(stand = 20minute, stand_temperature = 95u"°C"), Remaining(0minute))) > ibu(flameout)
     @test ibu(after(stand, Remaining(60minute))) > ibu(after(Boil(), Remaining(60minute)))
     # boiled for f × 20 minutes: as a hop boiled that long
@@ -870,7 +923,12 @@ end
     connect!(q, :decoction_boiled => :mash_2_in)
     connect!(q, :mash_2_in => :mash_2, MashRest(temperature = 65u"°C", time = 60minute))
     res = brew(q)
-    @test liquid(res[:mash_2_in]).temperature ≈ 65u"°C"                # back at the next rest
+    @test temperature(liquid(res[:mash_2_in])) ≈ 65u"°C"                # back at the next rest
+    # the decoction (without evaporation) brings the mash to the next rest by the mixing:
+    # the fraction is the heat balance of a mash of uniform heat capacity
+    @test [(r.node, r.rest) for r in rest_temperatures(res, q)] == [(:mash, 50u"°C"), (:mash_2_in, 65u"°C")]
+    @test rest_temperatures(res, q)[2].mixed ≈ 65u"°C"
+    @test strike_temperature(rest_temperatures(res, q)[1].mixed, 20u"°C", 15u"L", 5u"kg") ≈ 55u"°C"
     @test grist(res[:decoction]) ≈ fraction * 5u"kg"
     @test conserved(res, q)
     t = timeline(q)
@@ -1168,7 +1226,7 @@ end
     # a JGF document, with BeerJSON records of the ingredients and the values of the brew
     doc = BrewQuiver.JSON.parsefile(path)
     g = doc["graph"]
-    @test g["directed"] && g["metadata"]["format_version"] == 2
+    @test g["directed"] && g["metadata"]["format_version"] == 3
     @test length(g["nodes"]) == length(nodes(q)) && length(g["edges"]) == length(arrows(q))
     @test Set(x["name"] for x in g["metadata"]["ingredients"]["fermentables"]) ==
           Set(["Pale ale malt", "Crystal 60", "Corn sugar", "Roast barley"])
@@ -1205,13 +1263,28 @@ end
     add!(odd, :whirled)
     connect!(odd, :bottles => :whirled, Whirlpool())
     @test_throws ArgumentError writejson(IOBuffer(), odd)                 # not registered
-    newer = replace(s, r"\"format_version\": *2" => "\"format_version\": 99")
+    newer = replace(s, r"\"format_version\": *3" => "\"format_version\": 99")
     # version 1 of the format, with `Liquor` and `Portion`, is still read
     old = replace(s, "\"Liquid\"" => "\"Liquor\"", "\"Addition\"" => "\"Portion\"",
-                  "\"liquid\":" => "\"liquor\":", r"\"format_version\": *2" => "\"format_version\": 1")
+                  "\"liquid\":" => "\"liquor\":", r"\"format_version\": *3" => "\"format_version\": 1")
     @test occursin("\"Portion\"", old) && occursin("\"liquor\":", old)
     @test samebrew(q, readjson(Quiver, IOBuffer(old)))
     @test_throws ArgumentError readjson(Quiver, IOBuffer(newer))
+    # version 2, written before the heat: the temperatures of the liquids become their heat,
+    # and the solids are at the temperature of their liquid
+    old = joinpath(@__DIR__, "data", "single_batch_v2.json")
+    @test BrewQuiver.JSON.parsefile(old)["graph"]["metadata"]["format_version"] == 2
+    @test occursin("\"temperature\"", read(old, String)) && !occursin("\"heat\"", read(old, String))
+    q2 = readjson(Quiver, old)
+    @test samebrew(single_batch(), q2)
+    @test temperature(q2[:strike_water].initial) ≈ 75u"°C"
+    @test heat(q2[:sparge_water].initial) ≈ heat(water(14u"L"; temperature = 80u"°C"))
+    @test temperature(q2[:pale].initial) == 20u"°C"
+    @test heat_balanced(brew(q2), q2)
+    # and written again in the current version
+    d = BrewQuiver.JSON.parse(sprint(io -> writejson(io, q2)))
+    @test d["graph"]["metadata"]["format_version"] == 3
+    @test d["graph"]["nodes"]["strike_water"]["metadata"]["initial"]["liquid"]["heat"]["unit"] == "kJ"
     @test_throws ArgumentError readjson(Quiver, IOBuffer("{\"nodes\": {}}"))
 
     # the deprecated writer

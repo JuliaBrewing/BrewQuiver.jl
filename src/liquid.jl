@@ -7,6 +7,10 @@
 # Masses are used instead of volumes, since masses are additive and volumes are not
 # (dissolving extract or mixing alcohol changes the volume). The total volume, at 20 °C, is
 # always available with `volume`, computed from the masses and the gravity.
+#
+# The heat is extensive too: the enthalpy relative to `REFERENCE_TEMPERATURE`, with the heat
+# capacities of water, extract and ethanol of BrewingFormulas. The temperature is derived
+# from it, so that mixing conserves energy.
 
 const KgQ = typeof(1.0u"kg")
 const GQ = typeof(1.0u"g")
@@ -14,6 +18,8 @@ const MgQ = typeof(1.0u"mg")
 const LQ = typeof(1.0u"L")
 const CQ = typeof(1.0u"°C")
 const MinQ = typeof(1.0u"minute")
+const KJQ = typeof(1.0u"kJ")
+const HCQ = typeof(1.0u"kJ/K")
 
 const ETHANOL_DENSITY_20C = 0.78924u"kg/L"   # CRC Handbook of Chemistry and Physics
 const CO2_PER_VOLS = 1.977u"g/L"         # density of CO₂ at 0 °C and 1 atm (as in UnitfulBrewing)
@@ -56,8 +62,23 @@ Base.isapprox(a::Minerals, b::Minerals; rtol = 1e-8, atol = 1e-10) =
 mineral_mass(m::Minerals) = m.calcium + m.magnesium + m.sodium + m.chloride + m.sulfate + m.other
 
 """
+    REFERENCE_TEMPERATURE
+
+The temperature of zero heat, 20 °C: the heat of a liquid or of contents (see [`heat`](@ref))
+is their enthalpy relative to their state at 20 °C, the temperature at which the volumes of
+the quiver are taken. A liquid or a solid with no heat is at 20 °C.
+"""
+const REFERENCE_TEMPERATURE = 20.0u"°C"
+
+# the heat of a heat capacity `c` at the temperature `t`, and the temperature of a heat `h`
+_heat_at(c, t) = uconvert(u"kJ", c * (uconvert(u"°C", float(t)) - REFERENCE_TEMPERATURE))
+_temperature_of(h, c) = iszero(c) ? REFERENCE_TEMPERATURE :
+                        uconvert(u"°C", REFERENCE_TEMPERATURE + uconvert(u"K", h / c))
+
+"""
     Liquid(; water = 0u"kg", extract = 0u"kg", alcohol = 0u"kg", isoalpha = 0u"mg",
-             color = 0.0, co2 = 0u"g", temperature = 20u"°C", minerals = Minerals())
+             color = 0.0, co2 = 0u"g", temperature = 20u"°C", heat = nothing,
+             minerals = Minerals())
 
 The state of a liquid (water, wort, beer, ...), given by its conserved quantities:
 
@@ -67,11 +88,17 @@ The state of a liquid (water, wort, beer, ...), given by its conserved quantitie
 - `isoalpha`: mass of iso-alpha acids;
 - `color`: color units, as `lb × °L` (malt color units times volume in gal);
 - `co2`: mass of dissolved CO₂;
-- `temperature`;
+- `heat`: the enthalpy relative to [`REFERENCE_TEMPERATURE`](@ref), given directly or as the
+  heat of the liquid at `temperature`;
 - `minerals`: the [`Minerals`](@ref) dissolved.
 
-Liquids are mixed with `+` and split with `*` by a fraction. Derived quantities:
-[`volume`](@ref), [`gravity`](@ref), [`original_gravity`](@ref), `real_extract`,
+The temperature is derived from the heat (see [`temperature`](@ref)), with the heat capacity
+of the water, the extract and the ethanol ([`heat_capacity`](@ref)); the iso-alpha acids,
+the CO₂ and the minerals, a few grams at most, are not counted in it.
+
+Liquids are mixed with `+` and split with `*` by a fraction, which add and scale all these
+quantities, the heat included: the temperature of a mix is the one that conserves energy.
+Derived quantities: [`temperature`](@ref), [`volume`](@ref), [`gravity`](@ref), [`original_gravity`](@ref), `real_extract`,
 `abw`, `abv`, `ibu`, `srm`, [`carbonation`](@ref). See also [`water`](@ref) and
 [`wort`](@ref).
 """
@@ -82,7 +109,7 @@ struct Liquid
     isoalpha::MgQ
     color::Float64
     co2::GQ
-    temperature::CQ
+    heat::KJQ
     minerals::Minerals
 end
 
@@ -90,12 +117,54 @@ _kg(x::Unitful.Mass) = uconvert(u"kg", float(x))
 _kg(x::Unitful.Volume) = uconvert(u"kg", float(x) * BrewingFormulas.WATER_DENSITY_20C)
 
 function Liquid(; water = 0u"kg", extract = 0u"kg", alcohol = 0u"kg", isoalpha = 0u"mg",
-                color::Real = 0.0, co2 = 0u"g", temperature = 20u"°C",
+                color::Real = 0.0, co2 = 0u"g", temperature = nothing, heat = nothing,
                 minerals::Minerals = Minerals())
-    return Liquid(_kg(water), _kg(extract), _kg(alcohol), uconvert(u"mg", float(isoalpha)),
-                  float(color), uconvert(u"g", float(co2)), uconvert(u"°C", float(temperature)),
-                  minerals)
+    temperature === nothing || heat === nothing ||
+        throw(ArgumentError("give either the `temperature` or the `heat` of a liquid, not both"))
+    l = Liquid(_kg(water), _kg(extract), _kg(alcohol), uconvert(u"mg", float(isoalpha)),
+               float(color), uconvert(u"g", float(co2)), 0.0u"kJ", minerals)
+    return heat !== nothing ? _with_heat(l, heat) :
+           with_temperature(l, something(temperature, REFERENCE_TEMPERATURE))
 end
+
+_with_heat(l::Liquid, h) = Liquid(l.water, l.extract, l.alcohol, l.isoalpha, l.color, l.co2,
+                                  uconvert(u"kJ", float(h)), l.minerals)
+
+"""
+    heat_capacity(liquid)
+    heat_capacity(contents)
+
+The heat capacity of a `liquid`, in kJ/K: its masses of water, extract and ethanol times
+their specific heats, `WATER_SPECIFIC_HEAT`, `EXTRACT_SPECIFIC_HEAT` and
+`ETHANOL_SPECIFIC_HEAT` of BrewingFormulas. Of `contents`, with their solids, each with the
+specific heat of grain, `GRAIN_HEAT` times that of water (and none for the ingredients given
+as counts).
+"""
+heat_capacity(l::Liquid) = uconvert(u"kJ/K", WATER_SPECIFIC_HEAT * l.water +
+                                             EXTRACT_SPECIFIC_HEAT * l.extract +
+                                             ETHANOL_SPECIFIC_HEAT * l.alcohol)
+
+"""
+    heat(liquid)
+    heat(contents)
+
+The heat of a `liquid` or of `contents`, in kJ: their enthalpy relative to
+[`REFERENCE_TEMPERATURE`](@ref). It is conserved by mixing and splitting; the
+transformations that set a temperature exchange heat with the environment (see
+[`released`](@ref)).
+"""
+heat(l::Liquid) = l.heat
+
+"""
+    temperature(liquid)
+    temperature(contents)
+
+The temperature of a `liquid` or of `contents`, from their [`heat`](@ref) and
+[`heat_capacity`](@ref): the temperature at which their heat would be reached from
+[`REFERENCE_TEMPERATURE`](@ref). Without heat capacity (nothing but CO₂ or minerals), the
+reference temperature.
+"""
+temperature(l::Liquid) = _temperature_of(l.heat, heat_capacity(l))
 
 """
     WaterProfile(; calcium = 0u"mg/L", magnesium = 0u"mg/L", sodium = 0u"mg/L",
@@ -138,7 +207,7 @@ end
     water(volume; temperature = 20u"°C", profile = nothing)
 
 A liquid of water with the given `volume` at 20 °C, pure or with the ions of a
-[`WaterProfile`](@ref).
+[`WaterProfile`](@ref), at `temperature`.
 """
 water(volume::Unitful.Volume; temperature = 20u"°C", profile::Union{Nothing, WaterProfile} = nothing) =
     Liquid(; water = volume, temperature,
@@ -147,7 +216,8 @@ water(volume::Unitful.Volume; temperature = 20u"°C", profile::Union{Nothing, Wa
 """
     wort(volume, gravity; temperature = 20u"°C", eq = SugarGravityQuad())
 
-A liquid of unfermented wort with the given `volume`, at 20 °C, and `gravity`.
+A liquid of unfermented wort with the given `volume`, at 20 °C, and `gravity`, at
+`temperature`.
 """
 function wort(volume::Unitful.Volume, gravity; temperature = 20u"°C",
               eq = DEFAULT_MODELS.gravity)
@@ -167,41 +237,31 @@ The total mass of the `liquid`: water, extract and alcohol.
 """
 mass(l::Liquid) = l.water + l.extract + l.alcohol
 
-function Base.:+(a::Liquid, b::Liquid)
-    ma, mb = mass(a), mass(b)
-    t = if iszero(ma + mb)
-        iszero(ma) ? b.temperature : a.temperature
-    else
-        # mass-weighted temperature, as if all had the heat capacity of water
-        (ustrip(u"°C", a.temperature) * ma + ustrip(u"°C", b.temperature) * mb) / (ma + mb) * u"°C"
-    end
-    return Liquid(a.water + b.water, a.extract + b.extract, a.alcohol + b.alcohol,
-                  a.isoalpha + b.isoalpha, a.color + b.color, a.co2 + b.co2, t,
-                  a.minerals + b.minerals)
-end
+Base.:+(a::Liquid, b::Liquid) =
+    Liquid(a.water + b.water, a.extract + b.extract, a.alcohol + b.alcohol,
+           a.isoalpha + b.isoalpha, a.color + b.color, a.co2 + b.co2, a.heat + b.heat,
+           a.minerals + b.minerals)
 
 function Base.:*(f::Real, l::Liquid)
     f ≥ 0 || throw(DomainError(f, "a liquid can only be scaled by a nonnegative fraction"))
     return Liquid(f * l.water, f * l.extract, f * l.alcohol, f * l.isoalpha, f * l.color,
-                  f * l.co2, l.temperature, f * l.minerals)
+                  f * l.co2, f * l.heat, f * l.minerals)
 end
 Base.:*(l::Liquid, f::Real) = f * l
 
 """
     with_temperature(liquid, temperature)
 
-The `liquid` at another `temperature`.
+The `liquid` at another `temperature`: with the heat it has at that temperature.
 """
-with_temperature(l::Liquid, t::Unitful.Temperature) =
-    Liquid(l.water, l.extract, l.alcohol, l.isoalpha, l.color, l.co2, uconvert(u"°C", float(t)),
-           l.minerals)
+with_temperature(l::Liquid, t::Unitful.Temperature) = _with_heat(l, _heat_at(heat_capacity(l), t))
 
 function Base.isapprox(a::Liquid, b::Liquid; rtol = 1e-8, atol = 1e-10)
     m(x, y, u) = isapprox(ustrip(u, x), ustrip(u, y); rtol, atol)
     return m(a.water, b.water, u"kg") && m(a.extract, b.extract, u"kg") &&
            m(a.alcohol, b.alcohol, u"kg") && m(a.isoalpha, b.isoalpha, u"mg") &&
            isapprox(a.color, b.color; rtol, atol) && m(a.co2, b.co2, u"g") &&
-           m(a.temperature, b.temperature, u"°C") &&
+           m(temperature(a), temperature(b), u"°C") &&
            isapprox(a.minerals, b.minerals; rtol, atol)
 end
 

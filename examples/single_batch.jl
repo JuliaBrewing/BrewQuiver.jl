@@ -68,7 +68,13 @@ println("Left in the vessels:")
 for (n, l) in leftovers(res)
     n === :bottles || println("  :", rpad(n, 12), l)
 end
-println("Released: ", map(x -> round(u"kg", x; digits = 2), released(res)))
+r = released(res)
+println("Released: ", round(u"kg", r.water; digits = 2), " of water, ", round(u"kg", r.co2; digits = 2),
+        " of CO₂, ", round(u"kJ", r.heat; digits = 0), " of heat (negative: taken in)")
+for r in rest_temperatures(res, q)
+    println("Mash rest from :", r.node, ": ", round(u"°C", r.mixed; digits = 1), " by mixing, ",
+            round(u"°C", r.rest; digits = 1), " at the rest")
+end
 println("Priming sugar for 2.4 vols: ", round(u"g", priming_mass(res[:beer => :bottling][1].moved, 2.4u"vols"); digits = 1))
 
 # the timeline of the brew, starting at 8:00: the stages of each vessel, and a chart of the

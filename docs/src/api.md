@@ -25,6 +25,10 @@ gravity
 original_gravity
 carbonation
 with_temperature
+temperature
+heat
+heat_capacity
+REFERENCE_TEMPERATURE
 ```
 
 ## Water chemistry
@@ -129,6 +133,7 @@ leftover
 leftovers
 released
 products
+rest_temperatures
 ```
 
 ## Timeline
