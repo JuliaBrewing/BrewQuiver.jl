@@ -94,10 +94,10 @@ rest_temperatures(brew(qd), qd)
 
 Each decoction is boiled in the kettle (`:decoction_2`, `:decoction_3`) and returned to the
 mash (`:mash_2_in`, `:mash_3_in`). It brings the mash almost to its rest: the water it
-evaporates takes some heat away. The strike water of the recipe has no infusion temperature,
-so the importer gives it the temperature of the first step. With the grain at 20 °C, the
-dough-in then falls short of the protein rest, and the rest heats the mash the rest of the
-way.
+evaporates takes some heat away. The strike water of the recipe has no infusion
+temperature, so the importer gives it the strike temperature (`strike_temperature`) that
+brings the grain, at the grain temperature of the recipe, to the first step: the dough-in
+reaches the protein rest exactly.
 
 ## What the importer reads
 
@@ -107,7 +107,8 @@ way.
   additions (gypsum, calcium chloride, lactic acid, ...) as [`Salt`](@ref)s and
   [`Acid`](@ref)s; the distilled water pH of fermentable records.
 - The mash steps: infusions (the water that reaches their temperature, when they give no
-  amount), temperature steps and decoctions (their boil and return).
+  amount), temperature steps and decoctions (their boil and return); the grain temperature,
+  and the strike temperature of the strike water when the first step gives none.
 - The boil steps, a whirlpool as a hop stand, the chilling.
 - The fermentation steps, and priming as a priming sugar.
 

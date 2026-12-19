@@ -252,8 +252,11 @@ end
 # The mash: the rests, as NamedTuples (kind, temperature, time, water, water_temperature,
 # decoction, decoction_time) with the water added before them (or `nothing`), and for a
 # decoction the volume of mash to decoct (or `nothing`, for the step temperature) and the
-# time to boil it; and the sparges (volume or nothing, temperature)
-function _mash_steps(r, grist, mash_ratio, decoction_time)
+# time to boil it; and the sparges (volume or nothing, temperature). The strike water without
+# an infusion temperature is at the strike temperature of the first step, for the grain at
+# `grain_temperature`.
+function _mash_steps(r, grist, mash_ratio, decoction_time, grain_temperature)
+    strike(T, amount) = strike_temperature(T, grain_temperature, amount, grist)
     rests, sparges = [], []
     steps = r.mash === nothing ? [] : r.mash.mash_steps
     water = 0.0u"L"
@@ -274,7 +277,7 @@ function _mash_steps(r, grist, mash_ratio, decoction_time)
             end
             amount === nothing || (water += amount)
             push!(rests, (kind = Symbol(kind), temperature = T, time = t, water = amount,
-                          water_temperature = something(Tw, isempty(rests) ? T : 100u"°C"),
+                          water_temperature = Tw !== nothing ? Tw : isempty(rests) ? strike(T, amount) : 100u"°C",
                           decoction = nothing, decoction_time = nothing))
         elseif kind == "decoction"
             isempty(rests) && throw(ArgumentError(
@@ -294,9 +297,24 @@ function _mash_steps(r, grist, mash_ratio, decoction_time)
     end
     isempty(rests) && push!(rests, (kind = :infusion, temperature = 67u"°C", time = 60u"minute",
                                     water = uconvert(u"L", mash_ratio * grist),
-                                    water_temperature = 67u"°C", decoction = nothing,
+                                    water_temperature = strike(67u"°C", mash_ratio * grist), decoction = nothing,
                                     decoction_time = nothing))
     return rests, sparges
+end
+
+# the temperature of the grain of the mash, 20 °C if not given or if not below the first step
+# (a grain at 0 °C is taken as not given, as in documents that write a 0 for a missing value)
+function _grain_temperature(r)
+    m = r.mash
+    (m === nothing || m.grain_temperature === nothing) && return 20.0u"°C"
+    T = uconvert(u"°C", float(_q(m.grain_temperature)))
+    steps = [s for s in m.mash_steps if s.type.value in ("infusion", "temperature")]
+    first = isempty(steps) ? 67u"°C" : _q(steps[1].step_temperature)
+    if !(0u"°C" < T < first)
+        @warn "the grain temperature $T of $(repr(r.name)) is taken as 20 °C"
+        return 20.0u"°C"
+    end
+    return T
 end
 
 # the fermentation: the temperature of its first step and the total time
@@ -432,7 +450,11 @@ records, or the `library`.
 Hops added to the mash are taken as first wort hops, boiling for the whole boil; hops
 added to the boil earlier than the boil starts (as in documents converted from BeerXML
 before the importer of BeerJSON was fixed) are taken as dry hops, with a warning.
-Infusion steps without an amount get the water that raises the mash to their temperature
+The strike water, unless the first step gives its infusion temperature, is at the strike
+temperature (`strike_temperature`) that brings the grain to the first step; the grain added
+to the mash is at the grain temperature of the mash, or else 20 °C (a grain temperature of
+0 °C, or not below the first step, is taken as not given, with a warning). Infusion steps
+without an amount get the water that raises the mash to their temperature
 (`infusion_volume`); decoction steps boil the volume of mash they give (or the fraction
 that reaches their temperature) for their ramp time, or else `decoction_time`, in the
 kettle, evaporating 10% of their volume per hour, and return it to the mash tun (`:decoction_k`, `:decoction_k_boiled`,
@@ -511,7 +533,11 @@ function Quiver(r::BJ.RecipeType; equipment::Union{Nothing, BJ.EquipmentType} = 
     wp = _water_profile(r)
     rests, sparges = Any[], Any[]
     if !isempty(mashed)
-        rests, sparges = _mash_steps(r, grist, mash_ratio, decoction_time)
+        Tg = _grain_temperature(r)
+        rests, sparges = _mash_steps(r, grist, mash_ratio, decoction_time, Tg)
+        for (i, _, stage, _) in adds
+            stage === :mash && i isa Fermentable && (q[lots[i]] = with_temperature(q[lots[i]].initial, Tg))
+        end
         stage_node[:mash] = :mash
         add!(q, :strike_water, water(rests[1].water; temperature = rests[1].water_temperature,
                                      profile = wp))
