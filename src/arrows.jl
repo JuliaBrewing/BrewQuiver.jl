@@ -53,9 +53,9 @@ duration(t::AbstractTransformation) = hasfield(typeof(t), :time) ? _minutes(t.ti
 
 const Released = @NamedTuple{water::KgQ, co2::KgQ, heat::KJQ}
 # what a transformation releases, (water, co2); and what an arrow released, with the heat
-_released(water, co2) = (water = uconvert(u"kg", water), co2 = uconvert(u"kg", co2))
-_released(water, co2, heat) =
-    (water = uconvert(u"kg", water), co2 = uconvert(u"kg", co2), heat = uconvert(u"kJ", heat))
+_released(water, co2) = (water = uconvert(u"kg", water)::KgQ, co2 = uconvert(u"kg", co2)::KgQ)
+_released(water, co2, heat) = (water = uconvert(u"kg", water)::KgQ,
+                               co2 = uconvert(u"kg", co2)::KgQ, heat = uconvert(u"kJ", heat)::KJQ)
 released_nothing() = _released(0.0u"kg", 0.0u"kg", 0.0u"kJ")
 
 """
@@ -142,6 +142,10 @@ duration(a::Transfer) = a.duration
 duration(a::Drain) = something(a.duration, 0.0u"minute")
 
 # split `c` into the liquid drained and what stays
+# a volume in a message, as `round(u"L", v; digits = 2)` shows it (without Unitful's show,
+# which the WebAssembly build can't compile)
+_litres(v) = string(round(ustrip(u"L", v); digits = 2), " L")
+
 function _drain(d::Drain, c::Contents, eq)
     v = volume(c; eq)
     kept = grist(c) * something(d.absorption, DEFAULT_ABSORPTION) + something(d.retain, 0.0u"L") +
@@ -149,8 +153,8 @@ function _drain(d::Drain, c::Contents, eq)
     # (all of it retained, up to rounding errors: nothing is drained)
     kept > v && isapprox(kept, v; rtol = 1e-9) && (kept = v)
     kept ≤ v || throw(ArgumentError(
-        "not enough liquid to drain: $(round(u"L", v; digits = 2)) available, " *
-        "$(round(u"L", kept; digits = 2)) retained by the grain and the vessel"))
+        "not enough liquid to drain: $(_litres(v)) available, " *
+        "$(_litres(kept)) retained by the grain and the vessel"))
     f = iszero(v) ? 0.0 : 1 - float(uconvert(NoUnits, kept / v))
     return Contents(f * c.liquid), Contents((1 - f) * c.liquid, c.solids, c.solids_heat)
 end
@@ -323,11 +327,14 @@ Ferment(; temperature = 20u"°C", time = 14u"d", attenuation = nothing) =
 function transform(f::Ferment, c::Contents, models)
     eq = models.gravity
     c = _dissolve_soluble(c)
-    cultures = [s for s in c.solids if s isa Addition{Culture}]
+    cultures = Culture[]
+    for s in c.solids
+        s isa Addition{Culture} && push!(cultures, s.ingredient)
+    end
     attenuation = if f.attenuation !== nothing
         f.attenuation
     elseif !isempty(cultures)
-        maximum(s.ingredient.attenuation for s in cultures)
+        maximum(x.attenuation for x in cultures)
     else
         throw(ArgumentError("there is no culture to ferment; transfer one or give the " *
                             "`attenuation`"))
@@ -348,7 +355,8 @@ function transform(f::Ferment, c::Contents, models)
     fermented = with_temperature(Liquid(fermented.water, fermented.extract, fermented.alcohol,
                                         fermented.isoalpha, fermented.color, co2, 0.0u"kJ",
                                         fermented.minerals), f.temperature)
-    rest = AbstractSolid[s isa Addition{Culture} ? YeastCake(solid_mass(s)) : s for s in c.solids]
+    rest = AbstractSolid[s isa Addition{Culture} ? YeastCake(_on_solid(solid_mass, s)) : s
+                         for s in c.solids]
     push!(rest, YeastCake(grown))
     return Contents(fermented, rest), _released(0.0u"kg", l.co2 + produced - co2)
 end
@@ -429,32 +437,3 @@ function transform(k::Carbonate, c::Contents, models)
                l.minerals)
     return Contents(l, c.solids, c.solids_heat), _released(0.0u"kg", -added)
 end
-
-# Calls `f` on the arrow `a`, testing its type against the arrows defined here rather than
-# leaving the choice of the method to dynamic dispatch. Each branch calls `f` on a concrete
-# type, so a call on an `AbstractArrow` resolves when the code is compiled; the WebAssembly
-# build needs this (see "WebAssembly" in CONTRIBUTING.md), and a new arrow type must be
-# added here. Natively, the other arrows (those defined by users) go to dynamic dispatch, in
-# `_on_other_arrow`; the WebAssembly build replaces that function with an error.
-@inline function _on_arrow(f, a::AbstractArrow)
-    a isa Transfer && return f(a)
-    a isa Drain && return f(a)
-    a isa AbstractTransformation && return _on_transformation(f, a)
-    return _on_other_arrow(f, a)
-end
-
-# the same for the transformations
-@inline function _on_transformation(f, t::AbstractTransformation)
-    t isa MashRest && return f(t)
-    t isa Boil && return f(t)
-    t isa Chill && return f(t)
-    t isa Ferment && return f(t)
-    t isa Prime{CornSugar} && return f(t)
-    t isa Prime{Sucrose} && return f(t)
-    t isa Prime{Glucose} && return f(t)
-    t isa Prime{PrimingSugar} && return f(t)
-    t isa Carbonate && return f(t)
-    return _on_other_arrow(f, t)
-end
-
-_on_other_arrow(f, a) = f(a)

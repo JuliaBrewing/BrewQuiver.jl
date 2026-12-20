@@ -219,7 +219,7 @@ function _pass(q, label, c::Contents, models)
         a isa Transfer || continue
         f = _fraction_of(a.amount, c, eq)
         f === nothing && continue
-        results[(d, i)] = ArrowResult(with_timing(f * c, a.timing))
+        results[(d, i)] = ArrowResult(_with_timing(f * c, a.timing))
         taken += f
     end
     taken ≤ 1 + 1e-9 || throw(ArgumentError(
@@ -239,7 +239,7 @@ function _pass(q, label, c::Contents, models)
     end
     isempty(others) && return results, rest
     for (d, i, a) in others
-        results[(d, i)] = ArrowResult(with_timing((1 / length(others)) * rest, a.timing))
+        results[(d, i)] = ArrowResult(_with_timing((1 / length(others)) * rest, a.timing))
     end
     return results, zero(Contents)
 end

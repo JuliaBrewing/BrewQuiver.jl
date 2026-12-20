@@ -5,7 +5,9 @@ module BrewQuiverWasmTargetExt
 
 using BrewQuiver, WasmTarget
 
-WasmTarget.@wasm_overlay BrewQuiver._on_other_arrow(f, a) =
-    error("the WebAssembly build of BrewQuiver knows only the arrows it defines")
+WasmTarget.@wasm_overlay function BrewQuiver._on_other(f, x)
+    @inline
+    error("the WebAssembly build of BrewQuiver knows only the types it defines")
+end
 
 end
