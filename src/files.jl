@@ -25,11 +25,11 @@
 const FORMAT_VERSION = 3
 
 # the units written, by name (a quantity is written in the unit of its type)
-const _UNITS = ["kg" => u"kg", "g" => u"g", "mg" => u"mg", "l" => u"L", "ml" => u"mL",
+const _UNITS = ("kg" => u"kg", "g" => u"g", "mg" => u"mg", "l" => u"L", "ml" => u"mL",
     "min" => u"minute", "hr" => u"hr", "day" => u"d", "C" => u"°C", "l/kg" => u"L/kg",
     "l/hr" => u"L/hr", "1/hr" => u"hr^-1", "l/min" => u"L/minute", "vols" => u"vols",
     "SRM" => u"SRM", "mg/l" => u"mg/L", "g/ml" => u"g/mL", "sg" => u"sg", "IBU" => u"IBU",
-    "%" => u"percent", "kJ" => u"kJ"]
+    "%" => u"percent", "kJ" => u"kJ")
 
 function _jsunit(q::Unitful.Quantity)
     u = unit(q)
@@ -88,7 +88,8 @@ end
 _tojs(p::Addition) = Dict{String, Any}("type" => "Addition", "ingredient" => p.ingredient.name,
                                       "amount" => _tojs(p.amount), "timing" => _tojs(p.timing))
 
-# JSON values to Julia values of the type `T`, with the ingredients by name
+# JSON values (as JSON.jl parses them) to Julia values of the type `T`, with the ingredients by
+# name: the reader of the types registered by users (see `_read` for the others)
 function _fromjs(T, v, ingredients)
     v === nothing && return nothing
     if v isa AbstractDict && haskey(v, "unit")
@@ -147,6 +148,157 @@ end
 # a field of an object, or its name in version 1 of the format
 _field(v, f::Symbol) = get(v, String(f), f === :liquid ? get(v, "liquor", nothing) : nothing)
 
+# The typed reader: JSON values (`JSONValue`) to Julia values of the type `T`, with the
+# ingredients by name, resolved for the types of BrewQuiver (see "WebAssembly" in
+# CONTRIBUTING.md); the types registered by users go to `_fromjs`, natively.
+
+const _Ingredients = Dict{String, AbstractIngredient}
+
+function _read(::Type{T}, v::JSONValue, ingredients::_Ingredients) where {T}
+    if Nothing <: T
+        _is_null(v) && return nothing
+        return _read_some(Base.nonnothingtype(T), v, ingredients)
+    end
+    return _read_some(T, v, ingredients)
+end
+
+_read_some(::Type{String}, v::JSONValue, ingredients) = _string(v)
+_read_some(::Type{Float64}, v::JSONValue, ingredients) = _float(v)
+_read_some(::Type{Symbol}, v::JSONValue, ingredients) = Symbol(_string(v))
+_read_some(::Type{Vector{E}}, v::JSONValue, ingredients) where {E} =
+    E[_read(E, x, ingredients) for x in _elements(v)]
+
+# quantities, and unions of quantities and numbers
+function _read_some(::Type{T}, v::JSONValue, ingredients) where {T}
+    if Float64 <: T && (v.kind == _FLOAT || v.kind == _INT)
+        return _float(v)
+    elseif _isobject(v) && _haskey(v, "unit")
+        name, x = _string(_get(v, "unit")), _get(v, "value")
+        x.kind == _INT && return _quantity(T, x.int, name)
+        return _quantity(T, _float(x), name)
+    end
+    return _read_struct(T, v, ingredients)
+end
+
+# the quantity `x` in the unit `name` of the file, as a quantity of `T` (or of the member
+# of the union `T` of its dimension), as `_fit` gives it
+@generated function _quantity(::Type{T}, x::Real, name::String) where {T}
+    branches = Expr[]
+    for (n, u) in _UNITS
+        U = _fitting(T, typeof(1.0u))
+        U === nothing && continue
+        push!(branches, :(name == $n && return convert($U, uconvert($(unit(U)), x * $u))))
+    end
+    return quote
+        $(branches...)
+        throw(ArgumentError("the unit \"" * name * "\" is not the unit of a quantity there " *
+                            "in files of quivers"))
+    end
+end
+# the member of `T` of the dimension of the quantity type `Q`
+function _fitting(T, Q)
+    for U in Base.uniontypes(T)
+        U <: Unitful.Quantity && isconcretetype(U) && dimension(U) == dimension(Q) && return U
+    end
+    return nothing
+end
+
+# the types of BrewQuiver, by the "type" of their objects
+_type_of(v::JSONValue) = _string(_get(v, "type"))
+
+function _read_struct(::Type{T}, v::JSONValue, ingredients) where {T}
+    isconcretetype(T) && return _read_fields(T, v, ingredients)
+    throw(ArgumentError("cannot read a value of $T from the file of the quiver"))
+end
+_read_struct(::Type{Liquid}, v::JSONValue, ingredients) = _read_liquid(v, ingredients)
+_read_struct(::Type{Contents}, v::JSONValue, ingredients) = _read_contents(v, ingredients)
+
+function _read_struct(::Type{AbstractArrow}, v::JSONValue, ingredients)::AbstractArrow
+    t = _type_of(v)
+    t == "Transfer" && return _read_fields(Transfer, v, ingredients)
+    t == "Drain" && return _read_fields(Drain, v, ingredients)
+    t == "MashRest" && return _read_fields(MashRest, v, ingredients)
+    t == "Boil" && return _read_fields(Boil, v, ingredients)
+    t == "Chill" && return _read_fields(Chill, v, ingredients)
+    t == "Ferment" && return _read_fields(Ferment, v, ingredients)
+    t == "Prime" && return _read_prime(v, ingredients)
+    t == "Carbonate" && return _read_fields(Carbonate, v, ingredients)
+    return _read_registered(AbstractArrow, v, ingredients)
+end
+
+function _read_prime(v::JSONValue, ingredients)
+    s, time = _get(v, "sugar"), _read(fieldtype(Prime{CornSugar}, :time), _get(v, "time"), ingredients)
+    t = _type_of(s)
+    t == "CornSugar" && return Prime(CornSugar(), time)
+    t == "Sucrose" && return Prime(Sucrose(), time)
+    t == "Glucose" && return Prime(Glucose(), time)
+    t == "PrimingSugar" && return Prime(_read_fields(PrimingSugar, s, ingredients), time)
+    return _read_registered(AbstractArrow, v, ingredients)
+end
+
+function _read_struct(::Type{AbstractTiming}, v::JSONValue, ingredients)::AbstractTiming
+    t = _type_of(v)
+    t == "Remaining" && return _read_fields(Remaining, v, ingredients)
+    t == "At" && return _read_fields(At, v, ingredients)
+    return _read_registered(AbstractTiming, v, ingredients)
+end
+
+function _read_struct(::Type{AbstractSolid}, v::JSONValue, ingredients)::AbstractSolid
+    t = _type_of(v)
+    (t == "Addition" || t == "Portion") && return _read_addition(v, ingredients)
+    t == "Residue" && return _read_fields(Residue, v, ingredients)
+    t == "HopMatter" && return _read_fields(HopMatter, v, ingredients)
+    t == "YeastCake" && return _read_fields(YeastCake, v, ingredients)
+    return _read_registered(AbstractSolid, v, ingredients)
+end
+
+# the portions refer to their ingredient by name
+function _read_addition(v::JSONValue, ingredients)::AbstractSolid
+    name = _string(_get(v, "ingredient"))
+    i = get(ingredients, name, nothing)
+    i === nothing && throw(ArgumentError("the ingredient \"$name\" is not in the file"))
+    amount = _read(Union{KgQ, Float64}, _get(v, "amount"), ingredients)
+    timing = _read(Union{Nothing, AbstractTiming}, _get(v, "timing"), ingredients)
+    return _on_ingredient(x -> _new_addition(x, amount, timing), i)
+end
+_new_addition(i, amount::Union{KgQ, Float64}, timing) =
+    amount isa KgQ ? Addition(i, amount, timing) : Addition(i, amount::Float64, timing)
+
+# a type registered with `register_json_type`, by its "type" (natively)
+_read_registered(::Type{T}, v::JSONValue, ingredients) where {T} =
+    _on_other(x -> _fromjs(T, _plain(x), ingredients)::T, v)
+
+# an object of the type `S`, from its fields
+@generated function _read_fields(::Type{S}, v::JSONValue, ingredients) where {S}
+    args = [:(_read($(fieldtype(S, f)), _field(v, $(String(f))), ingredients)) for f in fieldnames(S)]
+    return :($S($(args...)))
+end
+
+# versions 1 and 2 of the format: liquids with a `temperature`, and contents without the heat
+# of their solids, which were at the temperature of their liquid
+function _read_liquid(v::JSONValue, ingredients)
+    if _haskey(v, "heat")
+        return _read_fields(Liquid, v, ingredients)
+    end
+    l = Liquid(_read(KgQ, _field(v, "water"), ingredients), _read(KgQ, _field(v, "extract"), ingredients),
+               _read(KgQ, _field(v, "alcohol"), ingredients), _read(MgQ, _field(v, "isoalpha"), ingredients),
+               _read(Float64, _field(v, "color"), ingredients), _read(GQ, _field(v, "co2"), ingredients),
+               0.0u"kJ", _read(Minerals, _field(v, "minerals"), ingredients))
+    t = _get(v, "temperature")
+    return _is_null(t) ? l : with_temperature(l, _read(CQ, t, ingredients))
+end
+function _read_contents(v::JSONValue, ingredients)
+    _haskey(v, "solids_heat") && return _read_fields(Contents, v, ingredients)
+    return Contents(_read(Liquid, _field(v, "liquid"), ingredients),
+                    _read(Vector{AbstractSolid}, _field(v, "solids"), ingredients))
+end
+
+# a field of an object, or its name in version 1 of the format
+function _field(v::JSONValue, f::String)
+    f == "liquid" && !_haskey(v, "liquid") && return _get(v, "liquor")
+    return _get(v, f)
+end
+
 # Ingredients: as BeerJSON catalogue records, by name
 function _ingredients(q::Quiver)
     byname = Dict{String, AbstractIngredient}()
@@ -165,25 +317,90 @@ function _ingredients(q::Quiver)
                              "hop_varieties" => records(Hop), "cultures" => records(Culture))
 end
 
-function _read_ingredients(d)
-    out = Dict{String, AbstractIngredient}()
-    d === nothing && return out
-    for x in get(d, "fermentables", [])
-        r = BJ.fromdict(BJ.FermentableType{_BJI, _BJT}, x)
-        f = Fermentable(r)
-        b = get(r._extra, "buffering", nothing)
-        b === nothing || (f = Fermentable(f.name, f.kind, f.yield, f.color, f.moisture, f.di_ph, float(b)))
+# the ingredients of the file, read from their BeerJSON records
+function _read_ingredients(d::JSONValue)
+    out = _Ingredients()
+    for x in _elements(_get(d, "fermentables"))
+        f = _read_fermentable(x)
         out[f.name] = f
     end
-    for x in get(d, "hop_varieties", [])
-        h = Hop(BJ.fromdict(BJ.VarietyInformation{_BJI, _BJT}, x))
+    for x in _elements(_get(d, "hop_varieties"))
+        h = _read_hop(x)
         out[h.name] = h
     end
-    for x in get(d, "cultures", [])
-        c = Culture(BJ.fromdict(BJ.CultureInformation{_BJI, _BJT}, x))
+    for x in _elements(_get(d, "cultures"))
+        c = _read_culture(x)
         out[c.name] = c
     end
     return out
+end
+
+# The BeerJSON records of the ingredients, as `Fermentable(r)`, `Hop(r)` and `Culture(r)` of
+# the records BeerJSON.jl reads (beerjson.jl), with the units of BeerJSON (`BJ.quantity`)
+
+function _bj_value(v::JSONValue, what::String)
+    _isobject(v) || throw(ArgumentError("the $what of an ingredient of the file is missing"))
+    return _float(_get(v, "value")), _string(_get(v, "unit"))
+end
+function _bj_percent(v::JSONValue, what::String)
+    x, u = _bj_value(v, what)
+    u == "%" || throw(ArgumentError("the $what of an ingredient is in \"$u\", not \"%\""))
+    return x * u"percent"
+end
+function _bj_color(v::JSONValue)
+    x, u = _bj_value(v, "color")
+    u == "SRM" && return uconvert(u"SRM", float(x * u"SRM"))
+    u == "EBC" && return uconvert(u"SRM", float(x * u"EBC"))
+    u == "Lovi" && return uconvert(u"SRM", float(x * u"°L"))
+    throw(ArgumentError("\"$u\" is not a BeerJSON unit of color"))
+end
+# (the potential, as a yield fraction: a potential in sg above 2 is read as in gu, see
+# `_potential`)
+function _bj_potential_yield(v::JSONValue)
+    x, u = _bj_value(v, "potential")
+    u == "sg" && return _fraction(yield_from_potential(_potential_fixed(x * u"sg")))
+    u == "plato" && return _fraction(yield_from_potential(x * u"°P"))
+    u == "brix" && return _fraction(yield_from_potential(x * u"Brix"))
+    throw(ArgumentError("\"$u\" is not a BeerJSON unit of gravity"))
+end
+
+function _read_fermentable(x::JSONValue)
+    name = _string(_get(x, "name"))
+    kind = get(FERMENTABLE_KINDS, _string(_get(x, "type")), nothing)
+    kind === nothing && throw(ArgumentError("the fermentable \"$name\" has an unknown type"))
+    y = _get(x, "yield")
+    fine, potential = _get(y, "fine_grind"), _get(y, "potential")
+    yield = if !_is_null(fine)
+        _fraction(_bj_percent(fine, "fine grind yield"))
+    elseif !_is_null(potential)
+        _bj_potential_yield(potential)
+    else
+        throw(ArgumentError("the fermentable \"$name\" has no fine grind yield nor potential"))
+    end
+    m = _get(x, "moisture")
+    moisture = _fraction(_is_null(m) ? (kind === :grain ? 4u"percent" : 0u"percent") :
+                                       _bj_percent(m, "moisture"))
+    d = _get(x, "di_ph")
+    di_ph = _is_null(d) ? nothing : _float(_get(d, "value"))
+    b = _get(x, "buffering")
+    buffering = _is_null(b) ? nothing : _float(b)
+    return Fermentable(name, kind, yield, _bj_color(_get(x, "color")), moisture, di_ph, buffering)
+end
+
+function _read_hop(x::JSONValue)
+    f = _get(x, "form")
+    form = _is_null(f) ? :pellet : get(HOP_FORMS, _string(f), nothing)
+    form === nothing && throw(ArgumentError("the hop form \"$(_string(f))\" is not known"))
+    return Hop(_string(_get(x, "name")), _fraction(_bj_percent(_get(x, "alpha_acid"), "alpha acid")), form)
+end
+
+function _read_culture(x::JSONValue)
+    name = _string(_get(x, "name"))
+    r = _get(x, "attenuation_range")
+    _is_null(r) && throw(ArgumentError(
+        "the culture \"$name\" has no attenuation; give it with the keyword `attenuation`"))
+    a = (_bj_percent(_get(r, "minimum"), "attenuation") + _bj_percent(_get(r, "maximum"), "attenuation")) / 2
+    return Culture(name, _fraction(a), Symbol(_string(_get(x, "type"))), Symbol(_string(_get(x, "form"))))
 end
 
 # the values computed by a brew, for the readers of the file
@@ -270,34 +487,44 @@ The quiver of a file written by [`writejson`](@ref) (see there for the format). 
 computed by a brew, if any, are ignored.
 """
 BJ.readjson(::Type{Quiver}, path::AbstractString) = open(io -> BJ.readjson(Quiver, io), path)
-function BJ.readjson(::Type{Quiver}, io::IO)
-    doc = JSON.parse(read(io, String))
-    g = get(doc, "graph", nothing)
-    g === nothing && throw(ArgumentError("this is not a file of a quiver: it has no \"graph\""))
-    meta = get(g, "metadata", Dict{String, Any}())
-    v = get(meta, "format_version", nothing)
-    v isa Integer && v ≤ FORMAT_VERSION || throw(ArgumentError(
-        "the file of the quiver has the format version $(repr(v)); this BrewQuiver reads up to $FORMAT_VERSION"))
-    ingredients = _read_ingredients(get(meta, "ingredients", nothing))
+BJ.readjson(::Type{Quiver}, io::IO) = _read_quiver(parse_json(read(io, String)))
+
+function _read_quiver(doc::JSONValue)
+    g = _get(doc, "graph")
+    _is_null(g) && throw(ArgumentError("this is not a file of a quiver: it has no \"graph\""))
+    meta = _get(g, "metadata")
+    v = _get(meta, "format_version")
+    v.kind == _INT && v.int ≤ FORMAT_VERSION || throw(ArgumentError(
+        "the file of the quiver has the format version $(_version_string(v)); this BrewQuiver " *
+        "reads up to $FORMAT_VERSION"))
+    ingredients = _read_ingredients(_get(meta, "ingredients"))
     q = Quiver()
-    for (name, e) in get(meta, "equipment", Dict())
-        equip!(q, Symbol(name), _fromjs(Vessel, e, ingredients))
+    for (name, e) in _entries(_get(meta, "equipment"))
+        equip!(q, Symbol(name), _read(Vessel, e, ingredients))
     end
-    ns = sort!(collect(get(g, "nodes", Dict())); by = p -> p.second["metadata"]["rank"])
+    ns = sort(_entries(_get(g, "nodes")); by = p -> _int(_get(_get(p.second, "metadata"), "rank")))
     for (label, node) in ns
-        m = node["metadata"]
-        vessel = get(m, "vessel", nothing)
-        initial = haskey(m, "initial") ? _fromjs(Contents, m["initial"], ingredients) : Contents()
-        add!(q, Symbol(label), initial;
-             vessel = vessel === nothing ? nothing : Symbol(vessel))
-        haskey(m, "view") && merge!(nodeview(q, Symbol(label)), Dict{String, Any}(m["view"]))
+        m = _get(node, "metadata")
+        vessel = _get(m, "vessel")
+        initial = _haskey(m, "initial") ? _read(Contents, _get(m, "initial"), ingredients) : Contents()
+        add!(q, Symbol(label), initial; vessel = _is_null(vessel) ? nothing : Symbol(_string(vessel)))
+        if _haskey(m, "view")
+            view = nodeview(q, Symbol(label))
+            for (k, x) in _entries(_get(m, "view"))
+                view[k] = _plain(x)
+            end
+        end
     end
-    for e in get(g, "edges", [])
-        a = _fromjs(AbstractArrow, e["metadata"]["arrow"], ingredients)
-        connect!(q, Symbol(e["source"]) => Symbol(e["target"]), a)
+    for e in _elements(_get(g, "edges"))
+        a = _read(AbstractArrow, _get(_get(e, "metadata"), "arrow"), ingredients)
+        source, target = Symbol(_string(_get(e, "source"))), Symbol(_string(_get(e, "target")))
+        _on_arrow(x -> connect!(q, source => target, x), a)
     end
     return q
 end
+# (the version in the error, as `repr` of the value JSON.jl parses)
+_version_string(v::JSONValue) = v.kind == _NULL ? "nothing" : v.kind == _INT ? string(v.int) :
+                                v.kind == _FLOAT ? string(v.float) : v.kind == _STRING ? "\"" * v.string * "\"" : "?"
 
 """
     readjson(Library, path)

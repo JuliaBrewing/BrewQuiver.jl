@@ -21,7 +21,7 @@ function probe(p; verbose = true)
     native = p.f(p.args...)
     t0 = time()
     bytes = try
-        WasmTarget.compile([WasmTarget.Entry(p.f, p.types; name = p.name)];
+        WasmTarget.compile([WasmTarget.Entry(something(p.js, p.f), _js_types(p.types); name = p.name)];
                            config = WasmTarget.Config(exception_mode = :control))
     catch err
         err isa WasmTarget.RejectionError || rethrow()
@@ -49,7 +49,10 @@ function probe(p; verbose = true)
 end
 
 # a String as a JSON string
-_json_string(s) = "\"" * escape_string(s) * "\""
+_json_string(s) = BrewQuiver.JSON.json(s)
+
+# the arguments of the compiled entry: JavaScript passes strings as host references
+_js_types(types) = map(T -> T === String ? WasmTarget.WasmExternRef : T, types)
 
 names = isempty(ARGS) ? [p.name for p in PROBES] : ARGS
 results = [probe(p) for p in PROBES if p.name in names]

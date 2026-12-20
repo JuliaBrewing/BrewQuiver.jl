@@ -11,6 +11,9 @@
 
 _on_other(f, x) = f(x)
 
+# a warning, natively (logging is not in the WebAssembly build); `message()` gives its text
+_warn(message) = (@warn message(); nothing)
+
 """
     _on_arrow(f, a::AbstractArrow)
 
@@ -58,6 +61,28 @@ cultures, by mass or by count, and the residues.
     s isa HopMatter && return f(s)
     s isa YeastCake && return f(s)
     return _on_other(f, s)
+end
+
+"""
+    _on_ingredient(f, i::AbstractIngredient)
+
+`f(i)`, resolved over the ingredients of BrewQuiver.
+"""
+@inline function _on_ingredient(f, i::AbstractIngredient)
+    i isa Fermentable && return f(i)
+    i isa Hop && return f(i)
+    i isa Culture && return f(i)
+    i isa Salt{Gypsum} && return f(i)
+    i isa Salt{CalciumChloride} && return f(i)
+    i isa Salt{EpsomSalt} && return f(i)
+    i isa Salt{MagnesiumChloride} && return f(i)
+    i isa Salt{TableSalt} && return f(i)
+    i isa Salt{BakingSoda} && return f(i)
+    i isa Salt{Chalk} && return f(i)
+    i isa Salt{SlakedLime} && return f(i)
+    i isa Acid{LacticAcid} && return f(i)
+    i isa Acid{PhosphoricAcid} && return f(i)
+    return _on_other(f, i)
 end
 
 """

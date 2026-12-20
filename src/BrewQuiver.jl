@@ -38,6 +38,7 @@ using Graphs: Graphs, DiGraph, has_path, rem_edge!, rem_vertex!
 import BeerJSON
 import BeerJSON: readjson, writejson
 import JSON
+import Parsers
 using MetaGraphsNext: MetaGraph, code_for, label_for, edge_labels, inneighbor_labels,
     outneighbor_labels
 
@@ -46,6 +47,7 @@ include("ingredients.jl")
 include("contents.jl")
 include("arrows.jl")
 include("vessels.jl")
+include("json.jl")
 include("closed.jl")
 include("quiver.jl")
 include("brew.jl")

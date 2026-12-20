@@ -2,7 +2,7 @@
 # and a Float64 result, compiled with WasmTarget.jl and compared with native Julia. See
 # README.md.
 
-using Unitful, UnitfulBrewing, BrewingFormulas, BrewQuiver
+using Unitful, UnitfulBrewing, BrewingFormulas, BrewQuiver, WasmTarget
 
 # the Tinseth IBU of `g` grams of hops of `alpha` percent alpha acids, boiled `minutes` in
 # `litres` of wort of gravity `sg`
@@ -63,10 +63,16 @@ p2(pale_kg::Float64) = og_chilled(build_quiver(pale_kg))
 p3(json::String) = og_chilled(readjson(Quiver, IOBuffer(json)))
 
 # the probes: name, function, argument types, and the arguments to compare with native
+# the entries compiled for probes with String arguments: JavaScript passes a string as a host
+# reference, which WasmTarget converts to a String
+p3_js(json::WasmTarget.WasmExternRef) = p3(WasmTarget.from_js_string(json))
+
+# each probe: its name, function, argument types and arguments, and the entry compiled for it
+# when it is not the function itself (`js`)
 const PROBES = [
-    (name = "p1", f = p1, types = (Float64, Float64, Float64, Float64, Float64),
+    (name = "p1", f = p1, js = nothing, types = (Float64, Float64, Float64, Float64, Float64),
      args = (30.0, 10.0, 1.050, 60.0, 20.0)),
-    (name = "p2", f = p2, types = (Float64,), args = (4.5,)),
-    (name = "p3", f = p3, types = (String,),
+    (name = "p2", f = p2, js = nothing, types = (Float64,), args = (4.5,)),
+    (name = "p3", f = p3, js = p3_js, types = (String,),
      args = (sprint(io -> writejson(io, build_quiver(4.5))),)),
 ]

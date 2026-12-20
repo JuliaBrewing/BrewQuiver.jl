@@ -14,11 +14,11 @@ const HOP_FORMS = Dict("extract" => :extract, "leaf" => :leaf, "leaf (wet)" => :
     "pellet" => :pellet, "powder" => :powder, "plug" => :plug)
 
 # Some documents give potentials such as 1038 sg, meaning 1.038 sg
-function _potential(g)
-    p = _q(g)
+_potential(g) = _potential_fixed(_q(g))
+function _potential_fixed(p)
     if unit(p) == u"sg" && p > 2u"sg"
         fixed = (1 + (ustrip(p) - 1000) / 1000) * u"sg"
-        @warn "reading the potential $p as $fixed"
+        _warn(() -> "reading the potential $p as $fixed")
         return fixed
     end
     return p
