@@ -1,0 +1,40 @@
+name: WebAssembly
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+jobs:
+  probes:
+    # compiles the probes of wasm/probes.jl to WebAssembly with WasmTarget.jl, runs them in
+    # Node and compares them with native Julia: fails if a probe no longer compiles or its
+    # result differs (see "WebAssembly" in CONTRIBUTING.md)
+    name: WebAssembly probes
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.12'   # WasmTarget.jl supports Julia 1.12 and 1.13
+      - uses: julia-actions/cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the probe environment
+        run: julia --project=wasm -e 'using Pkg; Pkg.instantiate()'
+      - name: Run the probes
+        run: julia --project=wasm wasm/run.jl
+      - name: Keep the modules and rejections
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasm-build
+          path: wasm/build/

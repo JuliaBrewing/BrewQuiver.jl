@@ -47,6 +47,10 @@ The formulas a transformation needs belong in
 [BrewingFormulas.jl](https://github.com/JuliaBrewing/BrewingFormulas.jl), with their
 references.
 
+The arrows defined outside BrewQuiver, like this one, work natively, not in the WebAssembly
+build of BrewQuiver, which compiles only the arrows it knows (see "WebAssembly" in
+[CONTRIBUTING.md](https://github.com/JuliaBrewing/BrewQuiver.jl/blob/main/CONTRIBUTING.md)).
+
 ## Saving it
 
 The files of quivers write the arrows they know. A new type is registered with

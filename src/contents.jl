@@ -49,6 +49,10 @@ duration_in(t::At, total) = clamp(total - t.time, zero(total), total)
 
 Supertype of the solids in [`Contents`](@ref): [`Addition`](@ref), [`Residue`](@ref),
 [`HopMatter`](@ref), [`YeastCake`](@ref).
+
+A new subtype in BrewQuiver itself must also be added to the closed sets of types that keep
+the WebAssembly build working: see "WebAssembly" in
+[CONTRIBUTING.md](https://github.com/JuliaBrewing/BrewQuiver.jl/blob/main/CONTRIBUTING.md).
 """
 abstract type AbstractSolid end
 

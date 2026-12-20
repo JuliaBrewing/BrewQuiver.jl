@@ -14,11 +14,9 @@ _on_other(f, x) = f(x)
 # a warning, natively (logging is not in the WebAssembly build); `message()` gives its text
 _warn(message) = (@warn message(); nothing)
 
-"""
-    _on_arrow(f, a::AbstractArrow)
-
-`f(a)`, resolved over the arrows of BrewQuiver.
-"""
+#     _on_arrow(f, a::AbstractArrow)
+#
+# `f(a)`, resolved over the arrows of BrewQuiver.
 @inline function _on_arrow(f, a::AbstractArrow)
     a isa Transfer && return f(a)
     a isa Drain && return f(a)
@@ -26,11 +24,9 @@ _warn(message) = (@warn message(); nothing)
     return _on_other(f, a)
 end
 
-"""
-    _on_transformation(f, t::AbstractTransformation)
-
-`f(t)`, resolved over the transformations of BrewQuiver.
-"""
+#     _on_transformation(f, t::AbstractTransformation)
+#
+# `f(t)`, resolved over the transformations of BrewQuiver.
 @inline function _on_transformation(f, t::AbstractTransformation)
     t isa MashRest && return f(t)
     t isa Boil && return f(t)
@@ -44,12 +40,10 @@ end
     return _on_other(f, t)
 end
 
-"""
-    _on_solid(f, s::AbstractSolid)
-
-`f(s)`, resolved over the solids of BrewQuiver: the additions of fermentables, hops and
-cultures, by mass or by count, and the residues.
-"""
+#     _on_solid(f, s::AbstractSolid)
+#
+# `f(s)`, resolved over the solids of BrewQuiver: the additions of fermentables, hops and
+# cultures, by mass or by count, and the residues.
 @inline function _on_solid(f, s::AbstractSolid)
     s isa Addition{Fermentable, KgQ} && return f(s)
     s isa Addition{Hop, KgQ} && return f(s)
@@ -63,11 +57,9 @@ cultures, by mass or by count, and the residues.
     return _on_other(f, s)
 end
 
-"""
-    _on_ingredient(f, i::AbstractIngredient)
-
-`f(i)`, resolved over the ingredients of BrewQuiver.
-"""
+#     _on_ingredient(f, i::AbstractIngredient)
+#
+# `f(i)`, resolved over the ingredients of BrewQuiver.
 @inline function _on_ingredient(f, i::AbstractIngredient)
     i isa Fermentable && return f(i)
     i isa Hop && return f(i)
@@ -85,11 +77,9 @@ end
     return _on_other(f, i)
 end
 
-"""
-    _on_timing(f, t::Union{Nothing, AbstractTiming})
-
-`f(t)`, resolved over the timings of BrewQuiver (and `nothing`).
-"""
+#     _on_timing(f, t::Union{Nothing, AbstractTiming})
+#
+# `f(t)`, resolved over the timings of BrewQuiver (and `nothing`).
 @inline function _on_timing(f, t::Union{Nothing, AbstractTiming})
     t === nothing && return f(t)
     t isa Remaining && return f(t)

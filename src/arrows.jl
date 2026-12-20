@@ -15,6 +15,10 @@
 
 Supertype of the arrows of a [`Quiver`](@ref): [`Transfer`](@ref), [`Drain`](@ref) and the
 transformations ([`AbstractTransformation`](@ref)).
+
+A new subtype in BrewQuiver itself must also be added to the closed sets of types that keep
+the WebAssembly build working: see "WebAssembly" in
+[CONTRIBUTING.md](https://github.com/JuliaBrewing/BrewQuiver.jl/blob/main/CONTRIBUTING.md).
 """
 abstract type AbstractArrow end
 
@@ -24,7 +28,12 @@ abstract type AbstractArrow end
 Supertype of the arrows that turn all the contents of a node into the next state of the
 same vessel: [`MashRest`](@ref), [`Boil`](@ref), [`Chill`](@ref), [`Ferment`](@ref),
 [`Prime`](@ref), [`Carbonate`](@ref). A transformation must be the only arrow leaving its node. A new one
-implements [`transform`](@ref).
+implements [`transform`](@ref) (see the guide "Extending BrewQuiver"). Transformations
+defined outside BrewQuiver work natively, not in the WebAssembly build.
+
+A new subtype in BrewQuiver itself must also be added to the closed sets of types that keep
+the WebAssembly build working: see "WebAssembly" in
+[CONTRIBUTING.md](https://github.com/JuliaBrewing/BrewQuiver.jl/blob/main/CONTRIBUTING.md).
 """
 abstract type AbstractTransformation <: AbstractArrow end
 

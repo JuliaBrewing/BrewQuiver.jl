@@ -92,11 +92,9 @@ struct _JSONError <: Exception
 end
 Base.showerror(io::IO, e::_JSONError) = print(io, "invalid JSON: ", e.msg)
 
-"""
-    parse_json(text::String) -> JSONValue
-
-The JSON value of `text`.
-"""
+#     parse_json(text::String) -> JSONValue
+#
+# The JSON value of `text`.
 function parse_json(text::String)
     b = codeunits(text)
     v, i = _parse_value(b, _skip(b, 1))

@@ -1,0 +1,94 @@
+# Contributing to BrewQuiver
+
+- Quantities in the API are Unitful quantities; docstrings are prose, with an example where
+  it helps.
+- Tests go in `test/runtests.jl` (and `test/beerjson.jl` for BeerJSON). Run them with
+  `julia --project -e 'using Pkg; Pkg.test()'`.
+- A change of behaviour is documented in `README.md` and in `docs/src`.
+- Brewing formulas belong in [BrewingFormulas.jl](https://github.com/JuliaBrewing/BrewingFormulas.jl),
+  with the sources they come from. Numbers are never guessed: each one has a reference.
+
+## WebAssembly
+
+The brewing path of BrewQuiver (building a quiver, `brew`, `rebrew!`, `timeline`, and
+reading a file of quivers with `readjson`) compiles to WebAssembly with
+[WasmTarget.jl](https://github.com/GroupTherapyOrg/WasmTarget.jl), so that a web version can
+run the engine in the browser. The probes in `wasm/` (see `wasm/README.md`) compile entry
+points of that path, run them in Node and compare them with native Julia. CI runs them, and
+fails when a probe no longer compiles or its result differs from native.
+
+WasmTarget compiles a closed world: every call must be resolved when the code is compiled.
+What that asks of the code:
+
+- **No call on a value of an abstract type.** A value taken from a `Vector{AbstractArrow}`,
+  a `Vector{AbstractSolid}`, a field typed `Union{Nothing, AbstractTiming}`, ... is passed
+  to a function through one of the *closed sets* below, which test its type with a chain
+  of `isa` and call the function on a concrete type. Calling a function directly with an
+  argument of an abstract type is rejected, even when one method matches. Functions with
+  closures over such values, and comprehensions over them, are rejected the same way.
+- **No `Any`.** No `Dict{String, Any}`, `Dict{Any, ...}`, `Vector{Any}` or untyped
+  comprehensions whose element type is not inferred on the compiled path; build vectors
+  and dictionaries with their element types (`out = Tuple{Symbol, Int, AbstractArrow}[]`
+  and `push!`).
+- **Concrete return types.** Prefer functions that return one concrete type and dispatch at
+  the leaves: a function returning a union of many types is widened by inference to the
+  abstract type.
+- **No regex, no logging (`@warn`), no `eval` or `invokelatest`** on the compiled path. A
+  warning goes through `_warn(() -> message)` (src/closed.jl), which the WebAssembly build
+  silences. A message of an error interpolates strings and numbers, not Unitful quantities
+  (their `show` reads the environment) nor names of types with Unicode symbols.
+- **Parametric types appear as their instances**: `Prime{CornSugar}`, `Salt{Gypsum}`,
+  `Addition{Hop, KgQ}`, ... in the chains of `isa`.
+
+### The closed sets
+
+They are in `src/closed.jl`, one function per abstract type:
+
+| Function | Abstract type | Its subtypes, in the chain |
+|:---------|:--------------|:---------------------------|
+| `_on_arrow(f, a)` | `AbstractArrow` | `Transfer`, `Drain`, then `_on_transformation` |
+| `_on_transformation(f, t)` | `AbstractTransformation` | `MashRest`, `Boil`, `Chill`, `Ferment`, `Prime{S}` for the four priming sugars, `Carbonate` |
+| `_on_solid(f, s)` | `AbstractSolid` | `Addition{I, A}` for `Fermentable`, `Hop`, `Culture` by mass and by count, `Residue`, `HopMatter`, `YeastCake` |
+| `_on_ingredient(f, i)` | `AbstractIngredient` | `Fermentable`, `Hop`, `Culture`, `Salt{S}` for the eight salts, `Acid{A}` for the two acids |
+| `_on_timing(f, t)` | `Union{Nothing, AbstractTiming}` | `nothing`, `Remaining`, `At` |
+
+Each one ends in `_on_other(f, x)`, which natively calls `f(x)` by dynamic dispatch, so the
+types defined by users (a new transformation, see the guide "Extending BrewQuiver") still
+work natively. The extension `ext/BrewQuiverWasmTargetExt.jl`, loaded with WasmTarget,
+replaces `_on_other` in the WebAssembly build with an error, inlined so that no call of
+the native method remains.
+
+The reader of the files of quivers (`src/files.jl`) has the same sets, by the `"type"` of
+the objects: `_read_struct` for `AbstractArrow`, `AbstractTiming` and `AbstractSolid`, and
+`_read_prime` for the priming sugars. Their fallback, `_read_registered`, reads the types
+registered with `register_json_type` dynamically, natively.
+
+### Adding a type
+
+A new arrow (or transformation, solid, ingredient, timing) of BrewQuiver is added:
+
+1. to its chain in `src/closed.jl` (`_on_arrow` or `_on_transformation`, `_on_solid`,
+   `_on_ingredient`, `_on_timing`), with each instance of a parametric type;
+2. for an arrow, timing or solid: to the reader in `src/files.jl` (its branch in
+   `_read_struct`, or in `_read_prime` for a priming sugar), and to the types registered for
+   writing (`for T in (Transfer, ...) register_json_type(T)` in the same file);
+3. for an ingredient written to files (fermentables, hops, cultures): to
+   `_read_ingredients` and its record reader in `src/files.jl`;
+4. to the probes: a quiver in `wasm/probes.jl` that uses it (in `build_quiver` or a new
+   probe), checked with `julia --project=wasm wasm/run.jl`.
+
+Its methods (`transform`, `duration`, `solid_mass`, ...) are written as for any type; it
+is the calls on abstract values that go through the closed sets.
+
+### The probes
+
+```bash
+julia --project=wasm -e 'using Pkg; Pkg.instantiate()'
+julia --project=wasm wasm/run.jl            # all the probes, or name some: p2 p3
+```
+
+A rejected probe prints the verifier errors that are not cascades of others, with the
+full text in `wasm/build/<probe>.rejection.txt`: each names the statement and the
+provenance of the abstract type, and a stack trace to the line of BrewQuiver. A probe known
+not to compile yet has `gap = true` in `wasm/probes.jl`: it is reported, and does not fail
+the run.

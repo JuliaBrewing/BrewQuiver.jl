@@ -5,6 +5,10 @@
 
 Supertype of the ingredients: [`Fermentable`](@ref), [`Hop`](@ref), [`Culture`](@ref),
 [`Salt`](@ref), [`Acid`](@ref).
+
+A new subtype in BrewQuiver itself must also be added to the closed sets of types that keep
+the WebAssembly build working: see "WebAssembly" in
+[CONTRIBUTING.md](https://github.com/JuliaBrewing/BrewQuiver.jl/blob/main/CONTRIBUTING.md).
 """
 abstract type AbstractIngredient end
 

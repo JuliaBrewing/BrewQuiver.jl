@@ -258,6 +258,15 @@ vesselchart(s; to = 13u"hr")
   fermentor                                   ▒▒▒███████████████████████
 ```
 
+## WebAssembly
+
+The brewing path (building a quiver, `brew`, `rebrew!`, `timeline`, and reading a file of
+quivers) compiles to WebAssembly with
+[WasmTarget.jl](https://github.com/GroupTherapyOrg/WasmTarget.jl), for a web version running
+the engine in the browser, with the same results as native Julia; `solve!` does not yet.
+The probes in `wasm/` check it, in CI. Arrows and other types defined outside BrewQuiver
+work natively only. See "WebAssembly" in [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## References
 
 The formulas are those of BrewingFormulas, whose `REFERENCES.md` lists their sources. The
