@@ -169,7 +169,10 @@ function rebrew!(res::BrewResult, q::Quiver, label::Symbol)
     for n in order
         res.vessels[n] = vessel(q, n)
     end
-    stale = union((Set(descendants(q, n)) for n in changed)...)
+    stale = Set{Symbol}()
+    for n in changed
+        union!(stale, descendants(q, n))
+    end
     for n in order
         n in stale && _brew_node!(res, q, n)
     end

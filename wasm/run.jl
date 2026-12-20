@@ -32,9 +32,9 @@ function probe(p; verbose = true)
         msg = sprint(showerror, bytes)
         write(joinpath(BUILD, p.name * ".rejection.txt"), msg)
         summary, roots = verifier_errors(msg)
-        println("$(p.name): rejected after $t s: $summary")
+        println("$(p.name): rejected after $t s: $summary", p.gap ? " (a known gap)" : "")
         verbose && foreach(r -> println("  ", first(r, 300)), roots)
-        return (name = p.name, ok = false)
+        return (name = p.name, ok = p.gap)
     end
     file = joinpath(BUILD, p.name * ".wasm")
     write(file, bytes)
@@ -44,7 +44,7 @@ function probe(p; verbose = true)
     wasm = parse(Float64, match(r"\"result\":([^}]*)", out).captures[1])
     ok = wasm === native
     println("$(p.name): compiled in $t s, $(length(bytes)) bytes; native $native, wasm $wasm",
-            ok ? ", identical" : ", DIFFERENT")
+            ok ? ", identical" : ", DIFFERENT", ok && p.gap ? " (no longer a gap: set gap = false)" : "")
     return (name = p.name, ok)
 end
 

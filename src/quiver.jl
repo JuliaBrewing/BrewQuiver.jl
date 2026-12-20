@@ -221,7 +221,13 @@ end
 
 All the arrows of `q`, as a vector of `(source, destination, arrow)`.
 """
-arrows(q::Quiver) = [(s, d, a) for (s, d) in edge_labels(q.graph) for a in q.graph[s, d]]
+function arrows(q::Quiver)
+    out = Tuple{Symbol, Symbol, AbstractArrow}[]
+    for (s, d) in edge_labels(q.graph), a in q.graph[s, d]
+        push!(out, (s, d, a))
+    end
+    return out
+end
 
 """
     vessels(q::Quiver)

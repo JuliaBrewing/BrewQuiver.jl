@@ -63,16 +63,41 @@ p2(pale_kg::Float64) = og_chilled(build_quiver(pale_kg))
 p3(json::String) = og_chilled(readjson(Quiver, IOBuffer(json)))
 
 # the probes: name, function, argument types, and the arguments to compare with native
+# the OG after scaling the pale malt by `factor` and brewing again with `rebrew!`
+function p4(factor::Float64)
+    q = build_quiver(4.5)
+    res = brew(q)
+    q[:pale] = factor * q[:pale].initial
+    rebrew!(res, q, :pale)
+    return ustrip(u"sg", original_gravity(res[:chilled]))
+end
+
+# the length of the brew day (the makespan of the timeline), in minutes, starting at `start`
+# minutes
+p5(start::Float64) = ustrip(u"minute", makespan(timeline(build_quiver(4.5); start = start * u"minute")))
+
+# the mass of pale malt, in kg, that `solve!` finds for an original gravity `og` (in sg),
+# keeping the proportions of the grain bill
+function p6(og::Float64)
+    q = build_quiver(4.5)
+    solve!(q, :fermentor => gravity => og * u"sg"; vary = Amount(:pale, :crystal))
+    return ustrip(u"kg", total_mass(q[:pale].initial))
+end
+
 # the entries compiled for probes with String arguments: JavaScript passes a string as a host
 # reference, which WasmTarget converts to a String
 p3_js(json::WasmTarget.WasmExternRef) = p3(WasmTarget.from_js_string(json))
 
 # each probe: its name, function, argument types and arguments, and the entry compiled for it
-# when it is not the function itself (`js`)
+# when it is not the function itself (`js`); a probe with `gap = true` is known not to
+# compile yet: it is compiled and reported, but does not fail the run
 const PROBES = [
     (name = "p1", f = p1, js = nothing, types = (Float64, Float64, Float64, Float64, Float64),
-     args = (30.0, 10.0, 1.050, 60.0, 20.0)),
-    (name = "p2", f = p2, js = nothing, types = (Float64,), args = (4.5,)),
+     args = (30.0, 10.0, 1.050, 60.0, 20.0), gap = false),
+    (name = "p2", f = p2, js = nothing, types = (Float64,), args = (4.5,), gap = false),
     (name = "p3", f = p3, js = p3_js, types = (String,),
-     args = (sprint(io -> writejson(io, build_quiver(4.5))),)),
+     args = (sprint(io -> writejson(io, build_quiver(4.5))),), gap = false),
+    (name = "p4", f = p4, js = nothing, types = (Float64,), args = (1.1,), gap = false),
+    (name = "p5", f = p5, js = nothing, types = (Float64,), args = (480.0,), gap = false),
+    (name = "p6", f = p6, js = nothing, types = (Float64,), args = (1.052,), gap = true),
 ]

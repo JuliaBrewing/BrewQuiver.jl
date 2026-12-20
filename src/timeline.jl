@@ -61,46 +61,62 @@ the time to drain the volume it moves, from the brew `res` of `q` (brewed with `
 when not given). Vessels are not checked for being free: see [`overlaps`](@ref).
 """
 function timeline(q::Quiver; start = 0u"minute", models::NamedTuple = (;))
-    rated = any(a isa Drain && a.duration === nothing &&
-                (v = _equipment_of(q, s); v !== nothing && v.drain_rate !== nothing)
-                for (s, _, a) in arrows(q))
+    rated = false
+    for (s, _, a) in arrows(q)
+        v = _equipment_of(q, s)
+        rated |= a isa Drain && a.duration === nothing && v !== nothing && v.drain_rate !== nothing
+    end
     return _timeline(q, rated ? brew(q; models) : nothing, start)
 end
 timeline(res::BrewResult, q::Quiver; start = 0u"minute") = _timeline(q, res, start)
 
+# the duration of the arrow `a`, the `i`-th from `n` to `d`
+@inline _arrow_duration(q::Quiver, res, a::AbstractArrow, n::Symbol, d::Symbol, i::Int) =
+    _on_arrow(x -> _arrow_duration_of(q, res, x, n, d, i), a)
+function _arrow_duration_of(q::Quiver, res, a::AbstractArrow, n::Symbol, d::Symbol, i::Int)::MinQ
+    v = _equipment_of(q, n)
+    a isa Drain && a.duration === nothing || return _on_arrow(duration, _resolve(a, v))
+    (v === nothing || v.drain_rate === nothing || res === nothing) && return 0.0u"minute"
+    return uconvert(u"minute", volume(res[n => d][i].moved) / v.drain_rate)
+end
+
 function _timeline(q::Quiver, res, start)
     t0 = _minutes(start)
-    # the duration of the arrow `a`, the `i`-th from `n` to `d`
-    function dur(a, n, d, i)
-        v = _equipment_of(q, n)
-        a isa Drain && a.duration === nothing || return duration(_resolve(a, v))
-        (v === nothing || v.drain_rate === nothing || res === nothing) && return 0.0u"minute"
-        return uconvert(u"minute", volume(res[n => d][i].moved) / v.drain_rate)
-    end
     iv = Dict{Tuple{Symbol, Symbol}, Vector{Union{Nothing, Interval}}}()
     for (s, d) in edge_labels(q.graph)
-        iv[(s, d)] = fill(nothing, length(q[s => d]))
+        iv[(s, d)] = Vector{Union{Nothing, Interval}}(nothing, length(q[s => d]))
     end
+    # (an interval already set)
+    at(p, n, i) = iv[(p, n)][i]::Interval
     arrive = Dict{Symbol, MinQ}()
     ready = Dict{Symbol, MinQ}()
     order = nodes(q)
-    sources = Set(n for n in order if _issource(q, n))
+    sources = Set{Symbol}()
+    for n in order
+        _issource(q, n) && push!(sources, n)
+    end
     for n in order
         # the arrival of the contents
         if n in sources
             arrive[n] = ready[n] = t0
         else
             # (what a transformation brings is there when it ends)
-            streams = [a isa AbstractTransformation ? Interval(iv[(p, n)][i].stop, iv[(p, n)][i].stop) :
-                       iv[(p, n)][i] for p in predecessors(q, n) if !(p in sources)
-                       for (i, a) in enumerate(q[p => n]) if !_timed(a)]
+            streams = Interval[]
+            for p in predecessors(q, n)
+                p in sources && continue
+                for (i, a) in enumerate(q[p => n])
+                    _timed(a) && continue
+                    push!(streams, a isa AbstractTransformation ?
+                                   Interval(at(p, n, i).stop, at(p, n, i).stop) : at(p, n, i))
+                end
+            end
             sready = isempty(streams) ? t0 : maximum(x.stop for x in streams)
             lots = Interval[]
             for p in predecessors(q, n), (i, a) in enumerate(q[p => n])
                 p in sources && !_timed(a) || continue
                 b = max(ready[p], sready)
-                iv[(p, n)][i] = Interval(b, b + dur(a, p, n, i))
-                push!(lots, iv[(p, n)][i])
+                iv[(p, n)][i] = Interval(b, b + _arrow_duration(q, res, a, p, n, i))
+                push!(lots, at(p, n, i))
             end
             ins = isempty(streams) ? lots : streams
             arrive[n] = isempty(ins) ? sready : minimum(x.start for x in ins)
@@ -112,50 +128,68 @@ function _timeline(q::Quiver, res, start)
         if !(n in sources)
             if length(outs) == 1 && outs[1][3] isa AbstractTransformation
                 d, i, t = outs[1]
-                transformation = Interval(ready[n], ready[n] + dur(t, n, d, i))
+                transformation = Interval(ready[n], ready[n] + _arrow_duration(q, res, t, n, d, i))
                 iv[(n, d)][i] = transformation
             else
-                first = [(d, i, a) for (d, i, a) in outs if !_rest(a) && !_timed(a)]
-                for (d, i, a) in first
-                    iv[(n, d)][i] = Interval(ready[n], ready[n] + dur(a, n, d, i))
-                end
-                b = maximum((iv[(n, d)][i].stop for (d, i, _) in first); init = ready[n])
+                first = Tuple{Symbol, Int, AbstractArrow}[]
                 for (d, i, a) in outs
-                    _rest(a) && !_timed(a) && (iv[(n, d)][i] = Interval(b, b + dur(a, n, d, i)))
+                    !_rest(a) && !_timed(a) && push!(first, (d, i, a))
+                end
+                for (d, i, a) in first
+                    iv[(n, d)][i] = Interval(ready[n], ready[n] + _arrow_duration(q, res, a, n, d, i))
+                end
+                b = ready[n]
+                for (d, i, _) in first
+                    b = max(b, at(n, d, i).stop)
+                end
+                for (d, i, a) in outs
+                    _rest(a) && !_timed(a) && (iv[(n, d)][i] = Interval(b, b + _arrow_duration(q, res, a, n, d, i)))
                 end
             end
         end
         # the timed arrivals, during the transformation that follows
         if transformation === nothing && length(outs) == 1 && outs[1][3] isa AbstractTransformation
-            transformation = iv[(n, outs[1][1])][outs[1][2]]
+            transformation = at(n, outs[1][1], outs[1][2])
         end
         for p in predecessors(q, n), (i, a) in enumerate(q[p => n])
-            _timed(a) || continue
+            a isa Transfer || continue
+            timing = a.timing
+            timing === nothing && continue
             if transformation === nothing
                 b = ready[n]
             else
                 # (the timing counts within the span of the transformation: the boil,
                 # not the stand that follows it)
-                total = _timing_span(only(_outgoing(q, n))[3], transformation)
-                b = a.timing isa At ?
-                    transformation.start + clamp(a.timing.time, zero(total),
+                span = transformation
+                total = _on_arrow(x -> _timing_span(x, span), only(_outgoing(q, n))[3])
+                b = timing isa At ?
+                    transformation.start + clamp(timing.time, zero(total),
                                                  transformation.stop - transformation.start) :
-                    transformation.start + total - duration_in(a.timing, total)
+                    transformation.start + total - _on_timing(x -> duration_in(x, total), timing)
             end
             b = max(b, ready[p])
-            iv[(p, n)][i] = Interval(b, b + dur(a, p, n, i))
+            iv[(p, n)][i] = Interval(b, b + _arrow_duration(q, res, a, p, n, i))
         end
     end
     # when the contents leave
     times = Dict{Symbol, @NamedTuple{arrive::MinQ, ready::MinQ, leave::Union{Nothing, MinQ}}}()
     for n in order
-        stops = [x.stop for d in successors(q, n) for x in iv[(n, d)] if x !== nothing]
-        times[n] = (arrive = arrive[n], ready = ready[n],
-                    leave = isempty(stops) ? nothing : maximum(stops))
+        stops = MinQ[]
+        for d in successors(q, n), x in iv[(n, d)]
+            x === nothing || push!(stops, x.stop)
+        end
+        times[n] = isempty(stops) ? (arrive = arrive[n], ready = ready[n], leave = nothing) :
+                                    (arrive = arrive[n], ready = ready[n], leave = maximum(stops))
     end
-    arrows = Dict(k => Interval[something(x, Interval(ready[k[1]], ready[k[1]])) for x in v]
-                  for (k, v) in iv)
-    return Timeline(times, arrows, order, Dict(n => vessel(q, n) for n in order), sources)
+    arrows = Dict{Tuple{Symbol, Symbol}, Vector{Interval}}()
+    for (k, v) in iv
+        arrows[k] = Interval[something(x, Interval(ready[k[1]], ready[k[1]])) for x in v]
+    end
+    vessels = Dict{Symbol, Union{Nothing, Symbol}}()
+    for n in order
+        vessels[n] = vessel(q, n)
+    end
+    return Timeline(times, arrows, order, vessels, sources)
 end
 
 """
