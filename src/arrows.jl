@@ -257,7 +257,9 @@ Boil(; time = 60u"minute", evaporation = nothing, stand = 0u"minute",
 duration(b::Boil) = b.time + b.stand
 
 # the times of a hop in the boil and in the stand that follows
-function _boil_times(timing, b::Boil)
+# (for a timing of an abstract type)
+@inline _boil_times(timing, b::Boil) = _on_timing(x -> _boil_times_of(x, b), timing)
+function _boil_times_of(timing, b::Boil)
     boil = duration_in(timing, b.time)
     late = timing isa At ? max(zero(b.stand), timing.time - b.time) : zero(b.stand)
     return boil, max(zero(b.stand), b.stand - late)

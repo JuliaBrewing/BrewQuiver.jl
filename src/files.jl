@@ -131,6 +131,17 @@ function _fromfields_of(S, v, ingredients)
     return S(vals...)
 end
 
+# the amount of a transfer, split by its kind, for the constructor
+function _read_fields(::Type{Transfer}, v::JSONValue, ingredients)
+    amount = _read(fieldtype(Transfer, :amount), _field(v, "amount"), ingredients)
+    timing = _read(fieldtype(Transfer, :timing), _field(v, "timing"), ingredients)
+    duration = _read(fieldtype(Transfer, :duration), _field(v, "duration"), ingredients)
+    amount === nothing && return Transfer(nothing, timing, duration)
+    amount isa Float64 && return Transfer(amount, timing, duration)
+    amount isa LQ && return Transfer(amount, timing, duration)
+    return Transfer(amount::KgQ, timing, duration)
+end
+
 # versions 1 and 2 of the format: liquids with a `temperature`, and contents without the heat
 # of their solids, which were at the temperature of their liquid
 function _fromfields(::Type{Liquid}, v, ingredients)
@@ -208,7 +219,7 @@ _type_of(v::JSONValue) = _string(_get(v, "type"))
 
 function _read_struct(::Type{T}, v::JSONValue, ingredients) where {T}
     isconcretetype(T) && return _read_fields(T, v, ingredients)
-    throw(ArgumentError("cannot read a value of $T from the file of the quiver"))
+    throw(ArgumentError("cannot read a value of an abstract type from the file of the quiver"))
 end
 _read_struct(::Type{Liquid}, v::JSONValue, ingredients) = _read_liquid(v, ingredients)
 _read_struct(::Type{Contents}, v::JSONValue, ingredients) = _read_contents(v, ingredients)
