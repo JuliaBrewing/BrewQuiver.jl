@@ -1014,6 +1014,40 @@ end
     @test !s.converged
     @test occursin("not converged", sprint(show, MIME"text/plain"(), s))
 
+    # measures and units by name, as a graphical application gives them; other units of the
+    # goal, of the same or an equivalent dimension
+    t = Target(:fermentor, "gravity", 12.5, "plato")
+    @test t.f === gravity && t.goal === 12.5u"°P"
+    @test Target(:fermentor, :gravity, 1.05u"sg").f === gravity
+    @test Target(:wort, ibu, 30, "IBUs").goal === 30.0u"IBU"
+    @test Target(:wort, "mcu", 10, "").goal === 10.0
+    @test_throws ArgumentError Target(:wort, "bitterness", 30, "IBUs")
+    @test_throws ArgumentError Target(:wort, "ibu", 30, "BU")
+    # the units by name are BeerJSON's
+    tables = Base.get_extension(BeerJSON, :BeerJSONUnitfulExt).TABLES
+    @test all(any(t -> get(t.units, n, nothing) == u, values(tables)) for (n, u) in BrewQuiver._TARGET_UNITS)
+    q = single_batch()
+    s = solve!(q, [t]; vary = Amount(:pale, :crystal))
+    @test s.converged
+    @test s.targets[1].second ≈ 12.5u"°P" rtol = 1e-8
+    @test s.parameters[1].second isa Float64
+    @test s.lots[:pale] ≈ s.parameters[1].second * single_batch()[:pale].initial
+    @test s.lots[:pale] == q[:pale].initial && s.lots[:crystal] == q[:crystal].initial
+    q = single_batch()
+    @test solve!(q, :bottles => carbonation => 4.8u"g/L"; vary = Amount(:priming_sugar)).converged
+    @test uconvert(u"g/L", carbonation(brew(q)[:bottles]), CarbonationDensity()) ≈ 4.8u"g/L" rtol = 1e-8
+    q = single_batch()
+    @test solve!(q, :kettle => volume => 7.5u"gal"; vary = Amount(:sparge_water)).converged
+    @test volume(brew(q)[:kettle]) ≈ 7.5u"gal" rtol = 1e-8
+    q = single_batch()
+    @test solve!(q, :wort => srm => 20u"EBC"; vary = Amount(:crystal)).converged
+    @test uconvert(u"EBC", srm(brew(q)[:wort])) ≈ 20u"EBC" rtol = 1e-8
+    # any function of contents, natively
+    q = single_batch()
+    bugu(c) = ustrip(u"IBU", ibu(c)) / (1000 * (ustrip(u"sg", gravity(c)) - 1))
+    @test solve!(q, :wort => bugu => 0.6; vary = Amount(:goldings)).converged
+    @test bugu(brew(q)[:wort]) ≈ 0.6 rtol = 1e-8
+
     # the errors
     q = single_batch()
     @test_throws ArgumentError solve!(q, :fermentor => gravity => 1.05u"sg"; vary = Amount(:mash))

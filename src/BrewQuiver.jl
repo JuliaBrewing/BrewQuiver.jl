@@ -30,7 +30,7 @@ module BrewQuiver
 
 using Unitful
 using Unitful: @u_str, dimension, unit
-using UnitfulBrewing: DensityConcentration
+using UnitfulBrewing: DensityConcentration, CarbonationDensity
 using UnitfulBrewing
 using BrewingFormulas
 using BrewingFormulas: ABVModel, ColorModel, AbstractPrimingSugar, co2_yield, Tinseth, Rager

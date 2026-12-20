@@ -11,6 +11,23 @@ WasmTarget.@wasm_overlay function BrewQuiver._on_other(f, x)
     error("the WebAssembly build of BrewQuiver knows only the types it defines")
 end
 
+# the errors with a text that prints values
+WasmTarget.@wasm_overlay function BrewQuiver._fail(message)
+    @inline
+    throw(ArgumentError("an argument is not valid (the WebAssembly build has no text for it)"))
+end
+
+# the trial steps of `solve!` that don't brew: natively, an `ArgumentError` rejects the step
+# and other errors are thrown; this build can't read the error caught, so any error rejects
+# the step
+WasmTarget.@wasm_overlay function BrewQuiver._try_residuals(q, hs, x, ts, goals, scale, models)
+    try
+        return BrewQuiver._residuals(q, hs, x, ts, goals, scale, models)
+    catch
+        return nothing
+    end
+end
+
 # warnings, which go through logging natively
 WasmTarget.@wasm_overlay BrewQuiver._warn(message) = nothing
 
