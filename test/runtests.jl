@@ -1193,6 +1193,31 @@ function samebrew(q, q2)
     return nodes(q2) == nodes(q) && all(r2[n] ≈ res[n] for n in nodes(q))
 end
 
+@testset "JSON values" begin
+    J = BrewQuiver.JSON
+    pj = BrewQuiver.parse_json
+    plain = BrewQuiver._plain
+    # numbers as JSON.jl reads them: integers as Int64, the others as the nearest Float64
+    for t in ("0", "-7", "9223372036854775807", "-9223372036854775808", "1.5", "-0.0", "0.1",
+              "1e23", "2.2250738585072011e-308", "2.4703282292062328e-324", "9007199254740993.0",
+              "123456.789e3", "1E-7", "9223372036854775808")
+        x, y = plain(pj(t)), J.parse(t)
+        @test typeof(x) == typeof(y) || (x isa Float64 && y isa BigInt)
+        @test x == y
+    end
+    @test plain(pj("\"a\\\"b\\\\c\\/d\\b\\f\\n\\r\\t\\u00e9\\u20ac\\ud83c\\udf7a\"")) ==
+          J.parse("\"a\\\"b\\\\c\\/d\\b\\f\\n\\r\\t\\u00e9\\u20ac\\ud83c\\udf7a\"") == "a\"b\\c/d\b\f\n\r\té€🍺"
+    t = """ {"b": [1, 2.5, null, true, false, "x", {"c": {}}], "a": {"z": 1, "y": []}} """
+    v = pj(t)
+    @test plain(v) == J.parse(t)
+    @test [k for (k, _) in v.object] == ["b", "a"]            # in the order of the text
+    @test plain(BrewQuiver._get(v, "a")) isa J.Object{String, Any}
+    @test BrewQuiver._is_null(BrewQuiver._get(v, "missing"))
+    for bad in ("", "{", "[1,]", "{\"a\" 1}", "tru", "\"abc", "1.", "01x", "{} x", "\"\\x\"")
+        @test_throws BrewQuiver._JSONError pj(bad)
+    end
+end
+
 @testset "Files of quivers" begin
     # a single batch with equipment, salts and acids, a hop stand, timings and priming
     roast = Fermentable("Roast barley"; color = 500u"°L", di_ph = 4.6, buffering = 60)

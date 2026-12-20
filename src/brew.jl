@@ -169,7 +169,10 @@ function rebrew!(res::BrewResult, q::Quiver, label::Symbol)
     for n in order
         res.vessels[n] = vessel(q, n)
     end
-    stale = union((Set(descendants(q, n)) for n in changed)...)
+    stale = Set{Symbol}()
+    for n in changed
+        union!(stale, descendants(q, n))
+    end
     for n in order
         n in stale && _brew_node!(res, q, n)
     end
@@ -198,15 +201,20 @@ end
 function _pass(q, label, c::Contents, models)
     eq = models.gravity
     ves = _equipment_of(q, label)
-    outs = [(d, i, _resolve(a, ves)) for (d, i, a) in _outgoing(q, label)]
+    outs = Tuple{Symbol, Int, AbstractArrow}[]
+    for (d, i, a) in _outgoing(q, label)
+        push!(outs, (d, i, _resolve(a, ves)))
+    end
     results = Dict{Tuple{Symbol, Int}, ArrowResult}()
     # a transformation takes everything
-    if length(outs) == 1 && outs[1][3] isa AbstractTransformation
+    if length(outs) == 1
         d, i, t = outs[1]
-        new, rel = transform(t, c, models)
-        # the heat given off, with what was released
-        results[(d, i)] = ArrowResult(new, _released(rel.water, rel.co2, heat(c) - heat(new)))
-        return results, zero(Contents)
+        if t isa AbstractTransformation
+            new, rel = _on_transformation(x -> transform(x, c, models), t)
+            # the heat given off, with what was released
+            results[(d, i)] = ArrowResult(new, _released(rel.water, rel.co2, heat(c) - heat(new)))
+            return results, zero(Contents)
+        end
     end
     # transfers of amounts: uniform parts of the contents
     taken = 0.0
@@ -214,7 +222,7 @@ function _pass(q, label, c::Contents, models)
         a isa Transfer || continue
         f = _fraction_of(a.amount, c, eq)
         f === nothing && continue
-        results[(d, i)] = ArrowResult(with_timing(f * c, a.timing))
+        results[(d, i)] = ArrowResult(_with_timing(f * c, a.timing))
         taken += f
     end
     taken ≤ 1 + 1e-9 || throw(ArgumentError(
@@ -228,10 +236,13 @@ function _pass(q, label, c::Contents, models)
         results[(d, i)] = ArrowResult(drained)
     end
     # transfers of the rest
-    others = [(d, i, a) for (d, i, a) in outs if a isa Transfer && a.amount === nothing]
+    others = Tuple{Symbol, Int, Transfer}[]
+    for (d, i, a) in outs
+        a isa Transfer && a.amount === nothing && push!(others, (d, i, a))
+    end
     isempty(others) && return results, rest
     for (d, i, a) in others
-        results[(d, i)] = ArrowResult(with_timing((1 / length(others)) * rest, a.timing))
+        results[(d, i)] = ArrowResult(_with_timing((1 / length(others)) * rest, a.timing))
     end
     return results, zero(Contents)
 end

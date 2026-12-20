@@ -49,6 +49,10 @@ duration_in(t::At, total) = clamp(total - t.time, zero(total), total)
 
 Supertype of the solids in [`Contents`](@ref): [`Addition`](@ref), [`Residue`](@ref),
 [`HopMatter`](@ref), [`YeastCake`](@ref).
+
+A new subtype in BrewQuiver itself must also be added to the closed sets of types that keep
+the WebAssembly build working: see "WebAssembly" in
+[CONTRIBUTING.md](https://github.com/JuliaBrewing/BrewQuiver.jl/blob/main/CONTRIBUTING.md).
 """
 abstract type AbstractSolid end
 
@@ -104,7 +108,7 @@ solid_mass(s::Union{Residue, HopMatter, YeastCake}) = s.mass
 # the specific heat of the solids: that of grain, relative to water (BrewingFormulas)
 const SOLID_SPECIFIC_HEAT = GRAIN_HEAT * WATER_SPECIFIC_HEAT
 heat_capacity(s::AbstractSolid) = uconvert(u"kJ/K", SOLID_SPECIFIC_HEAT * solid_mass(s))
-_heat_capacity(solids) = sum(heat_capacity, solids; init = 0.0u"kJ/K")
+_heat_capacity(solids) = sum(s -> _on_solid(heat_capacity, s), solids; init = 0.0u"kJ/K")
 
 grist(::AbstractSolid) = 0.0u"kg"
 grist(p::Addition{Fermentable, KgQ}) = soluble(p.ingredient) ? 0.0u"kg" : p.amount
@@ -128,17 +132,25 @@ _amounts(p::Addition) = (ustrip(p.amount),)
 _amounts(r::Residue) = (ustrip(u"kg", r.mass), ustrip(u"kg", r.grist))
 _amounts(s::Union{HopMatter, YeastCake}) = (ustrip(u"kg", s.mass),)
 
+# whether `a` and `b` have the same key (as `isequal(_key(a), _key(b))`)
+function _same_key(a::AbstractSolid, b::AbstractSolid)
+    typeof(a) === typeof(b) || return false
+    a isa Addition && b isa Addition || return true
+    return a.ingredient === b.ingredient && a.timing === b.timing
+end
+
+# `_combine(a, b)` for solids of the same type
+_combine_same(a::AbstractSolid, b::AbstractSolid) = _on_solid(x -> _combine(x, b::typeof(x)), a)
+
 function _merge(solids)
     out = AbstractSolid[]
-    at = Dict{Any, Int}()
     for s in solids
-        _isnull(s) && continue
-        k = _key(s)
-        if haskey(at, k)
-            out[at[k]] = _combine(out[at[k]], s)
-        else
+        _on_solid(_isnull, s) && continue
+        j = findfirst(x -> _same_key(x, s), out)
+        if j === nothing
             push!(out, s)
-            at[k] = length(out)
+        else
+            out[j] = _combine_same(out[j], s)
         end
     end
     return out
@@ -217,7 +229,8 @@ Base.iszero(c::Contents) = iszero(c.liquid) && isempty(c.solids)
 Base.:+(a::Contents, b::Contents) =
     Contents(a.liquid + b.liquid, vcat(a.solids, b.solids), a.solids_heat + b.solids_heat)
 Base.:*(f::Real, c::Contents) =
-    Contents(f * c.liquid, AbstractSolid[_scale(f, s) for s in c.solids], f * c.solids_heat)
+    Contents(f * c.liquid, AbstractSolid[_scaled(f, s) for s in c.solids], f * c.solids_heat)
+_scaled(f, s::AbstractSolid) = _on_solid(x -> _scale(f, x), s)
 Base.:*(c::Contents, f::Real) = f * c
 
 """
@@ -229,14 +242,15 @@ transformations release (evaporated water, CO₂).
 """
 total_mass(l::Liquid) = mass(l) + uconvert(u"kg", l.isoalpha) + uconvert(u"kg", l.co2) +
                        uconvert(u"kg", mineral_mass(l.minerals))
-total_mass(c::Contents) = total_mass(c.liquid) + sum(solid_mass, c.solids; init = 0.0u"kg")
+total_mass(c::Contents) =
+    total_mass(c.liquid) + sum(s -> _on_solid(solid_mass, s), c.solids; init = 0.0u"kg")
 
 """
     grist(contents)
 
 The mass of grain in `contents`, fresh or spent, which sets the liquid it absorbs.
 """
-grist(c::Contents) = sum(grist, c.solids; init = 0.0u"kg")
+grist(c::Contents) = sum(s -> _on_solid(grist, s), c.solids; init = 0.0u"kg")
 
 heat_capacity(c::Contents) = heat_capacity(c.liquid) + _heat_capacity(c.solids)
 heat(c::Contents) = c.liquid.heat + c.solids_heat
@@ -245,8 +259,12 @@ temperature(c::Contents) = _temperature_of(heat(c), heat_capacity(c))
 # the same contents with the timing of their portions set
 with_timing(c::Contents, ::Nothing) = c
 with_timing(c::Contents, t::AbstractTiming) =
-    Contents(c.liquid, AbstractSolid[s isa Addition ? Addition(s.ingredient, s.amount, t) : s
-                                     for s in c.solids], c.solids_heat)
+    Contents(c.liquid, AbstractSolid[_on_solid(x -> _retimed(x, t), s) for s in c.solids],
+             c.solids_heat)
+_retimed(p::Addition, t) = Addition(p.ingredient, p.amount, t)
+_retimed(s::AbstractSolid, t) = s
+# (for a timing of an abstract type)
+_with_timing(c::Contents, t) = _on_timing(x -> with_timing(c, x), t)
 
 """
     with_temperature(contents, temperature)

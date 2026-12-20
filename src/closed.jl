@@ -1,0 +1,88 @@
+# The closed sets of types: calls on a value of an abstract type (an arrow, a solid, ...)
+# that test its type against the types BrewQuiver defines, by a chain of `isa`, rather than
+# leaving the choice of the method to dynamic dispatch. Each branch calls `f` on a concrete
+# type, so the call resolves when the code is compiled, as the WebAssembly build needs (see
+# "WebAssembly" in CONTRIBUTING.md). A new subtype must be added here, and to the probes in
+# `wasm/probes.jl`.
+#
+# Natively, the other subtypes (those defined by users, e.g. a new transformation) go to
+# dynamic dispatch, in `_on_other`; the WebAssembly build replaces that function with an
+# error (ext/BrewQuiverWasmTargetExt.jl).
+
+_on_other(f, x) = f(x)
+
+# a warning, natively (logging is not in the WebAssembly build); `message()` gives its text
+_warn(message) = (@warn message(); nothing)
+
+#     _on_arrow(f, a::AbstractArrow)
+#
+# `f(a)`, resolved over the arrows of BrewQuiver.
+@inline function _on_arrow(f, a::AbstractArrow)
+    a isa Transfer && return f(a)
+    a isa Drain && return f(a)
+    a isa AbstractTransformation && return _on_transformation(f, a)
+    return _on_other(f, a)
+end
+
+#     _on_transformation(f, t::AbstractTransformation)
+#
+# `f(t)`, resolved over the transformations of BrewQuiver.
+@inline function _on_transformation(f, t::AbstractTransformation)
+    t isa MashRest && return f(t)
+    t isa Boil && return f(t)
+    t isa Chill && return f(t)
+    t isa Ferment && return f(t)
+    t isa Prime{CornSugar} && return f(t)
+    t isa Prime{Sucrose} && return f(t)
+    t isa Prime{Glucose} && return f(t)
+    t isa Prime{PrimingSugar} && return f(t)
+    t isa Carbonate && return f(t)
+    return _on_other(f, t)
+end
+
+#     _on_solid(f, s::AbstractSolid)
+#
+# `f(s)`, resolved over the solids of BrewQuiver: the additions of fermentables, hops and
+# cultures, by mass or by count, and the residues.
+@inline function _on_solid(f, s::AbstractSolid)
+    s isa Addition{Fermentable, KgQ} && return f(s)
+    s isa Addition{Hop, KgQ} && return f(s)
+    s isa Addition{Culture, KgQ} && return f(s)
+    s isa Addition{Culture, Float64} && return f(s)
+    s isa Addition{Fermentable, Float64} && return f(s)
+    s isa Addition{Hop, Float64} && return f(s)
+    s isa Residue && return f(s)
+    s isa HopMatter && return f(s)
+    s isa YeastCake && return f(s)
+    return _on_other(f, s)
+end
+
+#     _on_ingredient(f, i::AbstractIngredient)
+#
+# `f(i)`, resolved over the ingredients of BrewQuiver.
+@inline function _on_ingredient(f, i::AbstractIngredient)
+    i isa Fermentable && return f(i)
+    i isa Hop && return f(i)
+    i isa Culture && return f(i)
+    i isa Salt{Gypsum} && return f(i)
+    i isa Salt{CalciumChloride} && return f(i)
+    i isa Salt{EpsomSalt} && return f(i)
+    i isa Salt{MagnesiumChloride} && return f(i)
+    i isa Salt{TableSalt} && return f(i)
+    i isa Salt{BakingSoda} && return f(i)
+    i isa Salt{Chalk} && return f(i)
+    i isa Salt{SlakedLime} && return f(i)
+    i isa Acid{LacticAcid} && return f(i)
+    i isa Acid{PhosphoricAcid} && return f(i)
+    return _on_other(f, i)
+end
+
+#     _on_timing(f, t::Union{Nothing, AbstractTiming})
+#
+# `f(t)`, resolved over the timings of BrewQuiver (and `nothing`).
+@inline function _on_timing(f, t::Union{Nothing, AbstractTiming})
+    t === nothing && return f(t)
+    t isa Remaining && return f(t)
+    t isa At && return f(t)
+    return _on_other(f, t)
+end

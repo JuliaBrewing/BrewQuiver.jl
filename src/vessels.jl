@@ -41,7 +41,12 @@ function _with(v::Vessel; kwargs...)
 end
 
 # the arrow `a` leaving a node of the vessel `v`, with what it does not give taken from `v`
-_resolve(a::AbstractArrow, v) = a
+_resolve(a::AbstractArrow, ::Nothing) = a
+function _resolve(a::AbstractArrow, v::Vessel)
+    a isa Drain && return _resolve(a, v)
+    a isa Boil && return _resolve(a, v)
+    return a
+end
 _resolve(d::Drain, v::Vessel) = Drain(something(d.absorption, v.absorption, Some(nothing)),
                                       something(d.retain, v.dead_space, Some(nothing)),
                                       d.duration,

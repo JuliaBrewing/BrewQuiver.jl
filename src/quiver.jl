@@ -37,8 +37,14 @@ struct Quiver{G}
     equipment::Dict{Symbol, Vessel}
 end
 
-Quiver() = Quiver(MetaGraph(DiGraph(); label_type = Symbol, vertex_data_type = Node,
-                            edge_data_type = Vector{AbstractArrow}, graph_data = nothing),
+# the weight of the arrows, for the algorithms of Graphs (not used: every arrow weighs 1)
+_unit_weight(_) = 1.0
+
+# (the graph is built field by field: the keyword constructor of MetaGraph keeps the weight
+# function as an untyped `Function`, which the WebAssembly build can't compile)
+Quiver() = Quiver(MetaGraph(DiGraph(), Dict{Int, Symbol}(), Dict{Symbol, Tuple{Int, Node}}(),
+                            Dict{Tuple{Symbol, Symbol}, Vector{AbstractArrow}}(), nothing,
+                            _unit_weight, 1.0),
                   Dict{Symbol, Int}(), Ref(0), Dict{Symbol, Vessel}())
 
 Base.haskey(q::Quiver, label::Symbol) = haskey(q.graph, label)
@@ -215,7 +221,13 @@ end
 
 All the arrows of `q`, as a vector of `(source, destination, arrow)`.
 """
-arrows(q::Quiver) = [(s, d, a) for (s, d) in edge_labels(q.graph) for a in q.graph[s, d]]
+function arrows(q::Quiver)
+    out = Tuple{Symbol, Symbol, AbstractArrow}[]
+    for (s, d) in edge_labels(q.graph), a in q.graph[s, d]
+        push!(out, (s, d, a))
+    end
+    return out
+end
 
 """
     vessels(q::Quiver)
@@ -263,7 +275,11 @@ function connect!(q::Quiver, e::Pair{Symbol, Symbol}, a::AbstractArrow = Transfe
     end
     s == d && throw(ArgumentError("an arrow from :$s to itself would be a cycle; " *
                                   "transformations go to the next stage, a new node"))
-    _check_arrows(q, s, [a; [b for (_, _, b) in _outgoing(q, s)]])
+    as = AbstractArrow[a]
+    for (_, _, b) in _outgoing(q, s)
+        push!(as, b)
+    end
+    _check_arrows(q, s, as)
     if haskey(q.graph, s, d)
         push!(q.graph[s, d], a)
     else
@@ -280,8 +296,15 @@ function connect!(q::Quiver, e::Pair{<:AbstractVector{Symbol}, Symbol}, a::Abstr
     return q
 end
 
-_outgoing(q::Quiver, label::Symbol) =
-    [(d, i, a) for d in outneighbor_labels(q.graph, label) for (i, a) in enumerate(q.graph[label, d])]
+function _outgoing(q::Quiver, label::Symbol)
+    out = Tuple{Symbol, Int, AbstractArrow}[]
+    for d in outneighbor_labels(q.graph, label)
+        for (i, a) in enumerate(q.graph[label, d])
+            push!(out, (d, i, a))
+        end
+    end
+    return out
+end
 
 """
     disconnect!(q::Quiver, source => destination)
