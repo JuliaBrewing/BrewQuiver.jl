@@ -209,8 +209,10 @@ equip!(q, :kettle, Vessel(name = "Kettle", capacity = 36u"L", evaporation = 4u"L
 `solve!(q, targets...; vary)` changes parameters of a quiver so that its brew meets
 targets, by Newton's method on its brews. A target is `node => f => goal`, for any function
 `f` of the contents of the node (`gravity`, `volume`, `ibu`, `srm`, `abv`, `carbonation`,
-...), with the goal in any of its units (a gravity in °P is converted with the gravity
-model). What varies is the amount of lots, `Amount(:pale, :crystal)` scaling them together
+...), with the goal in any unit of its dimension or of an equivalent one (a gravity in °P or
+Brix is converted with the gravity model, a carbonation in g/L with the density of CO₂). A
+graphical application gives it by names, with the unit names of BeerJSON:
+`Target(:fermentor, "gravity", 12.5, "plato")`. What varies is the amount of lots, `Amount(:pale, :crystal)` scaling them together
 (with the transfers of masses and volumes leaving them), or a numeric field of an arrow,
 `Setting(:kettle => :wort, :stand)`; there are as many as targets.
 
@@ -260,12 +262,12 @@ vesselchart(s; to = 13u"hr")
 
 ## WebAssembly
 
-The brewing path (building a quiver, `brew`, `rebrew!`, `timeline`, and reading a file of
-quivers) compiles to WebAssembly with
+The brewing path (building a quiver, `brew`, `rebrew!`, `timeline`, `solve!`, and reading
+a file of quivers) compiles to WebAssembly with
 [WasmTarget.jl](https://github.com/GroupTherapyOrg/WasmTarget.jl), for a web version running
-the engine in the browser, with the same results as native Julia; `solve!` does not yet.
-The probes in `wasm/` check it, in CI. Arrows and other types defined outside BrewQuiver
-work natively only. See "WebAssembly" in [CONTRIBUTING.md](CONTRIBUTING.md).
+the engine in the browser, with the same results as native Julia. The probes in `wasm/`
+check it, in CI. Arrows and other types defined outside BrewQuiver work natively only, and
+so do targets with measures or units other than those by name (see `Target`). See "WebAssembly" in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## References
 
