@@ -1,0 +1,11 @@
+# Loaded with WasmTarget.jl: replaces, in the WebAssembly build only, the native fallbacks
+# that go through dynamic dispatch, which WebAssembly can't compile, by errors. The native
+# methods are untouched. See "WebAssembly" in CONTRIBUTING.md.
+module BrewQuiverWasmTargetExt
+
+using BrewQuiver, WasmTarget
+
+WasmTarget.@wasm_overlay BrewQuiver._on_other_arrow(f, a) =
+    error("the WebAssembly build of BrewQuiver knows only the arrows it defines")
+
+end

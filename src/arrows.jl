@@ -429,3 +429,32 @@ function transform(k::Carbonate, c::Contents, models)
                l.minerals)
     return Contents(l, c.solids, c.solids_heat), _released(0.0u"kg", -added)
 end
+
+# Calls `f` on the arrow `a`, testing its type against the arrows defined here rather than
+# leaving the choice of the method to dynamic dispatch. Each branch calls `f` on a concrete
+# type, so a call on an `AbstractArrow` resolves when the code is compiled; the WebAssembly
+# build needs this (see "WebAssembly" in CONTRIBUTING.md), and a new arrow type must be
+# added here. Natively, the other arrows (those defined by users) go to dynamic dispatch, in
+# `_on_other_arrow`; the WebAssembly build replaces that function with an error.
+@inline function _on_arrow(f, a::AbstractArrow)
+    a isa Transfer && return f(a)
+    a isa Drain && return f(a)
+    a isa AbstractTransformation && return _on_transformation(f, a)
+    return _on_other_arrow(f, a)
+end
+
+# the same for the transformations
+@inline function _on_transformation(f, t::AbstractTransformation)
+    t isa MashRest && return f(t)
+    t isa Boil && return f(t)
+    t isa Chill && return f(t)
+    t isa Ferment && return f(t)
+    t isa Prime{CornSugar} && return f(t)
+    t isa Prime{Sucrose} && return f(t)
+    t isa Prime{Glucose} && return f(t)
+    t isa Prime{PrimingSugar} && return f(t)
+    t isa Carbonate && return f(t)
+    return _on_other_arrow(f, t)
+end
+
+_on_other_arrow(f, a) = f(a)
