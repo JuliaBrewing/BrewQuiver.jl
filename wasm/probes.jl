@@ -84,9 +84,19 @@ function p6(og::Float64)
     return ustrip(u"kg", total_mass(q[:pale].initial))
 end
 
+# the same for a target given by the names of its measure and of the unit of its goal, as a
+# graphical application gives them (e.g. "gravity", 12.5, "plato")
+function p7(measure::String, value::Float64, unit::String)
+    q = build_quiver(4.5)
+    solve!(q, Target[Target(:fermentor, measure, value, unit)]; vary = Amount(:pale, :crystal))
+    return ustrip(u"kg", total_mass(q[:pale].initial))
+end
+
 # the entries compiled for probes with String arguments: JavaScript passes a string as a host
 # reference, which WasmTarget converts to a String
 p3_js(json::WasmTarget.WasmExternRef) = p3(WasmTarget.from_js_string(json))
+p7_js(measure::WasmTarget.WasmExternRef, value::Float64, unit::WasmTarget.WasmExternRef) =
+    p7(WasmTarget.from_js_string(measure), value, WasmTarget.from_js_string(unit))
 
 # each probe: its name, function, argument types and arguments, and the entry compiled for it
 # when it is not the function itself (`js`); a probe with `gap = true` is known not to
@@ -99,5 +109,7 @@ const PROBES = [
      args = (sprint(io -> writejson(io, build_quiver(4.5))),), gap = false),
     (name = "p4", f = p4, js = nothing, types = (Float64,), args = (1.1,), gap = false),
     (name = "p5", f = p5, js = nothing, types = (Float64,), args = (480.0,), gap = false),
-    (name = "p6", f = p6, js = nothing, types = (Float64,), args = (1.052,), gap = true),
+    (name = "p6", f = p6, js = nothing, types = (Float64,), args = (1.052,), gap = false),
+    (name = "p7", f = p7, js = p7_js, types = (String, Float64, String),
+     args = ("gravity", 12.5, "plato"), gap = false),
 ]

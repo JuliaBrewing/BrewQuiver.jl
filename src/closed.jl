@@ -11,6 +11,10 @@
 
 _on_other(f, x) = f(x)
 
+# an `ArgumentError`, natively; `message()` gives its text (which prints values, as the
+# WebAssembly build can't: there, the error has no text)
+_fail(message) = throw(ArgumentError(message()))
+
 # a warning, natively (logging is not in the WebAssembly build); `message()` gives its text
 _warn(message) = (@warn message(); nothing)
 

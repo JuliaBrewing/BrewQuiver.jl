@@ -12,7 +12,28 @@ Newton's method on its brews.
 
 A target is `node => f => goal`, for any function `f` of the contents of the node
 (`gravity`, `original_gravity`, `volume`, `ibu`, `srm`, `abv`, `carbonation`, ...), with
-the goal in any of its units: a gravity in °P is converted with the gravity model.
+the goal in any unit of its dimension or of an equivalent one: specific gravity, °P and
+Brix (converted with the gravity model of the brew), carbonation in volumes or in grams per
+litre, concentrations in mg/L or in ppm. The value reached is given in the unit of the goal.
+
+A graphical application gives a target by names: the name of the measure and the value and
+unit of the goal, with the unit names of BeerJSON (`"sg"`, `"plato"`, `"brix"`, `"EBC"`,
+`"Lovi"`, `"SRM"`, `"l"`, `"gal"`, `"vols"`, `"g/l"`, ..., or `""` for a plain number):
+
+```@example solve
+Target(:fermentor, "gravity", 12.5, "plato")
+```
+
+The measures by name are `volume`, `gravity`, `original_gravity`, `carbonation`, `abv`,
+`abw`, `ibu`, `srm`, `mcu`, `real_extract`, `apparent_attenuation`, `temperature`,
+`total_mass`, `grist` and `residual_alkalinity`; with the units by name, they are the ones
+the WebAssembly build knows. Any other function of contents, and any other unit, works
+natively, e.g. a ratio of bitterness to gravity:
+
+```julia
+bugu(c) = ustrip(u"IBU", ibu(c)) / (1000 * (ustrip(u"sg", gravity(c)) - 1))
+solve!(q, :wort => bugu => 0.6; vary = Amount(:goldings))
+```
 
 ## What varies
 
@@ -49,8 +70,11 @@ solve!(q, :fermentor => gravity => 13u"°P"; vary = [Amount(:pale, :crystal)])
 q[:pale].initial
 ```
 
-The [`Solution`](@ref) holds the iterations, the parameters and the values reached. If the
-targets cannot be met (e.g. a gravity that would need a negative amount), `solve!` throws
-an error, leaving the quiver as it was.
+The [`Solution`](@ref) holds whether it converged, the iterations, the values of the
+parameters (the factor of an `Amount` on its lots as they were, the field of a `Setting`),
+the values reached, in the units of the goals, and the lots scaled by the amounts
+(`sol.lots[:pale]`). If the targets cannot be met (e.g. a bitterness beyond what a hop
+stand gives), the solver stops and says so in `sol.converged`, leaving the quiver at the
+closest point it reached.
 
 The blend fractions of a parti-gyle are solved the same way; see [A parti-gyle](@ref).

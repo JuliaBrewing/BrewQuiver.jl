@@ -10,8 +10,8 @@
 
 ## WebAssembly
 
-The brewing path of BrewQuiver (building a quiver, `brew`, `rebrew!`, `timeline`, and
-reading a file of quivers with `readjson`) compiles to WebAssembly with
+The brewing path of BrewQuiver (building a quiver, `brew`, `rebrew!`, `timeline`, `solve!`,
+and reading a file of quivers with `readjson`) compiles to WebAssembly with
 [WasmTarget.jl](https://github.com/GroupTherapyOrg/WasmTarget.jl), so that a web version can
 run the engine in the browser. The probes in `wasm/` (see `wasm/README.md`) compile entry
 points of that path, run them in Node and compare them with native Julia. CI runs them, and
@@ -36,7 +36,14 @@ What that asks of the code:
 - **No regex, no logging (`@warn`), no `eval` or `invokelatest`** on the compiled path. A
   warning goes through `_warn(() -> message)` (src/closed.jl), which the WebAssembly build
   silences. A message of an error interpolates strings and numbers, not Unitful quantities
-  (their `show` reads the environment) nor names of types with Unicode symbols.
+  (their `show` reads the environment) nor names of types with Unicode symbols; an error
+  whose message prints them goes through `_fail(() -> message)`, which the WebAssembly
+  build throws without the message.
+- **No closures in generated functions**: a `@generated` body that needs a function of a
+  value calls a top-level function, or a callable struct (`_InGoal` in src/solve.jl).
+- **Exceptions are caught, not read**: the WebAssembly build catches an error but can't
+  read which one it was (`catch e; e isa ArgumentError ...`); such a function gets an
+  overlay in the extension that catches any error.
 - **Parametric types appear as their instances**: `Prime{CornSugar}`, `Salt{Gypsum}`,
   `Addition{Hop, KgQ}`, ... in the chains of `isa`.
 
@@ -51,6 +58,17 @@ They are in `src/closed.jl`, one function per abstract type:
 | `_on_solid(f, s)` | `AbstractSolid` | `Addition{I, A}` for `Fermentable`, `Hop`, `Culture` by mass and by count, `Residue`, `HopMatter`, `YeastCake` |
 | `_on_ingredient(f, i)` | `AbstractIngredient` | `Fermentable`, `Hop`, `Culture`, `Salt{S}` for the eight salts, `Acid{A}` for the two acids |
 | `_on_timing(f, t)` | `Union{Nothing, AbstractTiming}` | `nothing`, `Remaining`, `At` |
+
+`src/solve.jl` has three more, for the solver:
+
+| Function | What | The chain |
+|:---------|:-----|:----------|
+| `_on_measure(f, m)` | the function of a `Target` | `_MEASURES`: `volume`, `gravity`, `original_gravity`, `carbonation`, `abv`, `abw`, `ibu`, `srm`, `mcu`, `real_extract`, `apparent_attenuation`, `temperature`, `total_mass`, `grist`, `residual_alkalinity` |
+| `_in_goal(v, goal, models, node)` | the unit of the goal of a `Target` | `_TARGET_UNITS` (by their names in BeerJSON) of the dimension of `v` or an equivalent one, generated per type of `v` |
+| `_on_parameter(f, p)` | `AbstractParameter` | `Amount`, `Setting` |
+
+and `_on_field(f, a, field)` and `_with_field(a, field, x)`, generated for each type of
+arrow, read and set a field by its name, for a `Setting`.
 
 Each one ends in `_on_other(f, x)`, which natively calls `f(x)` by dynamic dispatch, so the
 types defined by users (a new transformation, see the guide "Extending BrewQuiver") still
@@ -79,6 +97,11 @@ A new arrow (or transformation, solid, ingredient, timing) of BrewQuiver is adde
 
 Its methods (`transform`, `duration`, `solid_mass`, ...) are written as for any type; it
 is the calls on abstract values that go through the closed sets.
+
+A measure of targets is added to `_MEASURES` in `src/solve.jl` (and to the docstring of
+`Target`), and a unit of their goals to `_TARGET_UNITS`, with its name in BeerJSON (the
+tests check the names against BeerJSON's tables); a measure that doesn't compile (as
+`mash_ph`, now) stays out of the list and works natively.
 
 ### The probes
 
