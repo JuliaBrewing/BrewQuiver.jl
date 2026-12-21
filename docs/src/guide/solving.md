@@ -26,7 +26,7 @@ Target(:fermentor, "gravity", 12.5, "plato")
 
 The measures by name are `volume`, `gravity`, `original_gravity`, `carbonation`, `abv`,
 `abw`, `ibu`, `srm`, `mcu`, `real_extract`, `apparent_attenuation`, `temperature`,
-`total_mass`, `grist` and `residual_alkalinity`; with the units by name, they are the ones
+`total_mass`, `grist`, `mash_ph` and `residual_alkalinity`; with the units by name, they are the ones
 the WebAssembly build knows. Any other function of contents, and any other unit, works
 natively, e.g. a ratio of bitterness to gravity:
 

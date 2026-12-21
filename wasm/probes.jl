@@ -92,6 +92,9 @@ function p7(measure::String, value::Float64, unit::String)
     return ustrip(u"kg", total_mass(q[:pale].initial))
 end
 
+# the estimated pH of the mash of the single batch, with `pale_kg` of pale malt
+p8(pale_kg::Float64) = mash_ph(brew(build_quiver(pale_kg))[:mash])
+
 # the entries compiled for probes with String arguments: JavaScript passes a string as a host
 # reference, which WasmTarget converts to a String
 p3_js(json::WasmTarget.WasmExternRef) = p3(WasmTarget.from_js_string(json))
@@ -112,4 +115,5 @@ const PROBES = [
     (name = "p6", f = p6, js = nothing, types = (Float64,), args = (1.052,), gap = false),
     (name = "p7", f = p7, js = p7_js, types = (String, Float64, String),
      args = ("gravity", 12.5, "plato"), gap = false),
+    (name = "p8", f = p8, js = nothing, types = (Float64,), args = (4.5,), gap = false),
 ]

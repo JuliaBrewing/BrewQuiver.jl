@@ -63,7 +63,7 @@ They are in `src/closed.jl`, one function per abstract type:
 
 | Function | What | The chain |
 |:---------|:-----|:----------|
-| `_on_measure(f, m)` | the function of a `Target` | `_MEASURES`: `volume`, `gravity`, `original_gravity`, `carbonation`, `abv`, `abw`, `ibu`, `srm`, `mcu`, `real_extract`, `apparent_attenuation`, `temperature`, `total_mass`, `grist`, `residual_alkalinity` |
+| `_on_measure(f, m)` | the function of a `Target` | `_MEASURES`: `volume`, `gravity`, `original_gravity`, `carbonation`, `abv`, `abw`, `ibu`, `srm`, `mcu`, `real_extract`, `apparent_attenuation`, `temperature`, `total_mass`, `grist`, `mash_ph`, `residual_alkalinity` |
 | `_in_goal(v, goal, models, node)` | the unit of the goal of a `Target` | `_TARGET_UNITS` (by their names in BeerJSON) of the dimension of `v` or an equivalent one, generated per type of `v` |
 | `_on_parameter(f, p)` | `AbstractParameter` | `Amount`, `Setting` |
 
@@ -100,8 +100,8 @@ is the calls on abstract values that go through the closed sets.
 
 A measure of targets is added to `_MEASURES` in `src/solve.jl` (and to the docstring of
 `Target`), and a unit of their goals to `_TARGET_UNITS`, with its name in BeerJSON (the
-tests check the names against BeerJSON's tables); a measure that doesn't compile (as
-`mash_ph`, now) stays out of the list and works natively.
+tests check the names against BeerJSON's tables); a measure that doesn't compile stays out
+of the list and works natively.
 
 ### The probes
 

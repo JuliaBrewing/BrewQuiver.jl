@@ -32,3 +32,4 @@ module's strings).
 | `p5(start)` | the length of the brew day (`makespan` of `timeline`), starting at `start` minutes |
 | `p6(og)` | the mass of pale malt that `solve!` finds for an original gravity |
 | `p7(measure, value, unit)` | the same, for a target given by names, as a graphical application gives it: `("gravity", 12.5, "plato")` |
+| `p8(pale_kg)` | the estimated pH of the mash (`mash_ph`) of the single batch |
