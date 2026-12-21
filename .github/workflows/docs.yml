@@ -24,15 +24,28 @@ jobs:
       # the demo "Try it in your browser": the file of the parti-gyle and BrewQuiver's demo
       # module, compiled to WebAssembly with the probes' environment and Julia (wasm/demo.jl,
       # WasmTarget.jl supports Julia 1.12 and 1.13), into docs/src/demo, which Documenter
-      # copies to the site
+      # copies to the site. Compiling takes minutes, so the two files are cached, keyed by
+      # what they are made from: BrewQuiver's code, the example, the demo's entries and the
+      # resolved environment (its Manifest, made without precompiling)
       - uses: julia-actions/setup-julia@v2
         with:
           version: '1.12'
       - uses: julia-actions/cache@v2
+      - name: Resolve the environment of the demo
+        run: julia --project=wasm -e 'using Pkg; Pkg.instantiate()'
+        env:
+          JULIA_PKG_PRECOMPILE_AUTO: '0'
+      - name: Restore the demo
+        id: demo
+        uses: actions/cache@v4
+        with:
+          path: |
+            docs/src/demo/partigyle.wasm
+            docs/src/demo/partigyle.quiver.json
+          key: wasm-demo-julia-1.12-${{ hashFiles('Project.toml', 'src/**', 'ext/**', 'examples/fullers_partigyle.jl', 'wasm/probes.jl', 'wasm/demo.jl', 'wasm/Project.toml', 'wasm/Manifest.toml') }}
       - name: Build the WebAssembly demo
-        run: |
-          julia --project=wasm -e 'using Pkg; Pkg.instantiate()'
-          julia --project=wasm wasm/demo.jl docs/src/demo
+        if: steps.demo.outputs.cache-hit != 'true'
+        run: julia --project=wasm wasm/demo.jl docs/src/demo
       - uses: julia-actions/setup-julia@v2
         with:
           version: '1'
