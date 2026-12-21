@@ -10,7 +10,8 @@ Bitter (figure 1 of the BrewQuiver notes): two mashes are drained three times ea
 i-th runnings of both go to the i-th copper, and the three fermented beers are racked and
 blended into four, aiming at the strengths of Golden Pride (OG about 1.088), ESB (1.059),
 London Pride (1.047) and Chiswick Bitter (1.035). *The amounts are illustrative, not
-Fuller's actual recipes.*
+Fuller's actual recipes.* This quiver also runs in your browser: see
+[Try it in your browser](../demo/index.md).
 
 ## Ingredients and vessels
 

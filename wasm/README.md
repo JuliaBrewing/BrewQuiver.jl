@@ -23,6 +23,14 @@ gives the module the host functions of WasmTarget's runtime that it may import (
 trace and the console for errors, and Dart's helper to make JavaScript strings of the
 module's strings).
 
+The demo of the documentation, "Try it in your browser" (`docs/src/demo`), runs the
+parti-gyle of `examples/fullers_partigyle.jl` in the browser. Its entries are in
+`probes.jl` (`demo_load`, `demo_input`, `demo_set`, `demo_result`), sharing the quiver and
+its brew between calls. `run.jl` checks them as one module (the probe `demo`): a sequence of
+calls as the page makes them, run in Node and natively, comparing every result.
+`demo.jl` builds the page's files, the file of quivers of the example and the module,
+into `docs/src/demo`; the docs workflow runs it before building the site.
+
 | Probe | What it computes |
 |:------|:-----------------|
 | `p1(g, alpha, sg, minutes, litres)` | the Tinseth IBU of a hop addition (BrewingFormulas) |

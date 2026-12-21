@@ -54,6 +54,50 @@ _json_string(s) = BrewQuiver.JSON.json(s)
 # the arguments of the compiled entry: JavaScript passes strings as host references
 _js_types(types) = map(T -> T === String ? WasmTarget.WasmExternRef : T, types)
 
-names = isempty(ARGS) ? [p.name for p in PROBES] : ARGS
+# the demo's module: compiled with all its entries, and a sequence of calls as the page makes
+# them (load, read the inputs and the results, change each input and read the results
+# again) run in Node and natively, comparing every result
+function demo_probe()
+    json = demo_json()
+    reads = [Any["demo_result", Float64(b), Float64(k)] for b in 1:4 for k in 1:9]
+    calls = Vector{Any}[Any["demo_load", json]]
+    append!(calls, [Any["demo_input", Float64(i)] for i in 1:4], reads)
+    for (i, v) in ((1, 10.0), (2, 50.0), (3, 20.0), (4, 72.0))
+        push!(calls, Any["demo_set", Float64(i), v])
+        append!(calls, reads)
+    end
+    native_of = Dict("demo_load" => demo_load, "demo_input" => demo_input,
+                     "demo_set" => demo_set, "demo_result" => demo_result)
+    native = [Float64(native_of[c[1]](c[2:end]...)) for c in calls]
+    t0 = time()
+    bytes = try
+        compile_demo()
+    catch err
+        err isa WasmTarget.RejectionError || rethrow()
+        err
+    end
+    t = round(time() - t0; digits = 1)
+    if bytes isa WasmTarget.RejectionError
+        msg = sprint(showerror, bytes)
+        write(joinpath(BUILD, "demo.rejection.txt"), msg)
+        summary, roots = verifier_errors(msg)
+        println("demo: rejected after $t s: $summary")
+        foreach(r -> println("  ", first(r, 300)), roots)
+        return (name = "demo", ok = false)
+    end
+    file = joinpath(BUILD, "demo.wasm")
+    write(file, bytes)
+    callsfile = joinpath(BUILD, "demo.calls.json")
+    write(callsfile, BrewQuiver.JSON.json(Dict("calls" => calls)))
+    out = read(`node $(joinpath(@__DIR__, "run.mjs")) $file calls $callsfile`, String)
+    wasm = [x === nothing ? NaN : Float64(x) for x in BrewQuiver.JSON.parse(out)["results"]]
+    ok = isequal(wasm, native)
+    println("demo: compiled in $t s, $(length(bytes)) bytes; $(length(calls)) calls",
+            ok ? ", identical" : ", DIFFERENT at $(findall(.!isequal.(wasm, native)))")
+    return (name = "demo", ok)
+end
+
+names = isempty(ARGS) ? [[p.name for p in PROBES]; "demo"] : ARGS
 results = [probe(p) for p in PROBES if p.name in names]
+"demo" in names && push!(results, demo_probe())
 all(r -> r.ok, results) || exit(1)

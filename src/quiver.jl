@@ -155,10 +155,18 @@ Replaces the arrows from `source` to `destination` by `arrow`.
 function Base.setindex!(q::Quiver, a::AbstractArrow, e::Pair{Symbol, Symbol})
     haskey(q.graph, e.first, e.second) ||
         throw(ArgumentError("there is no arrow from :$(e.first) to :$(e.second); use `connect!`"))
-    _check_arrows(q, e.first, [a; [b for d in successors(q, e.first) if d != e.second
-                                   for b in q[e.first => d]]])
+    _check_arrows(q, e.first, _leaving(q, e.first, e.second, AbstractArrow[a]))
     q.graph[e.first, e.second] = AbstractArrow[a]
     return q
+end
+
+# the arrows `as` with those leaving `s` to other destinations than `d`
+function _leaving(q::Quiver, s::Symbol, d::Symbol, as::Vector{AbstractArrow})
+    for n in successors(q, s)
+        n == d && continue
+        append!(as, q[s => n])
+    end
+    return as
 end
 
 # the `i`-th arrow from `s` to `d`, checked
@@ -186,8 +194,11 @@ others in order (e.g. the second of two hop additions from the same lot).
 function Base.setindex!(q::Quiver, a::AbstractArrow, e::Pair{Symbol, Symbol}, i::Integer)
     _arrow_index(q, e, i)
     as = q.graph[e.first, e.second]
-    _check_arrows(q, e.first, [a; [b for (j, b) in enumerate(as) if j != i];
-                               [b for d in successors(q, e.first) if d != e.second for b in q[e.first => d]]])
+    new = AbstractArrow[a]
+    for j in eachindex(as)
+        j != i && push!(new, as[j])
+    end
+    _check_arrows(q, e.first, _leaving(q, e.first, e.second, new))
     as[i] = a
     return q
 end
