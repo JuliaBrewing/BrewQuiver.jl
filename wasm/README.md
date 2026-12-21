@@ -29,7 +29,9 @@ parti-gyle of `examples/fullers_partigyle.jl` in the browser. Its entries are in
 its brew between calls. `run.jl` checks them as one module (the probe `demo`): a sequence of
 calls as the page makes them, run in Node and natively, comparing every result.
 `demo.jl` builds the page's files, the file of quivers of the example and the module,
-into `docs/src/demo`; the docs workflow runs it before building the site.
+into `docs/src/demo`; the docs workflow runs it before building the site, and caches the two
+files, keyed by what they are made from (BrewQuiver's code, the example, `probes.jl`,
+`demo.jl` and the resolved environment), so that it compiles again only when one changes.
 
 | Probe | What it computes |
 |:------|:-----------------|
