@@ -266,7 +266,9 @@ The brewing path (building a quiver, `brew`, `rebrew!`, `timeline`, `solve!`, an
 a file of quivers) compiles to WebAssembly with
 [WasmTarget.jl](https://github.com/GroupTherapyOrg/WasmTarget.jl), for a web version running
 the engine in the browser, with the same results as native Julia. The probes in `wasm/`
-check it, in CI. Arrows and other types defined outside BrewQuiver work natively only, and
+check it, in CI, and the documentation has a demo running the parti-gyle of the tutorial in
+the browser ("Try it in your browser"). Arrows and other types defined outside BrewQuiver
+work natively only, and
 so do targets with measures or units other than those by name (see `Target`). See "WebAssembly" in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## References
