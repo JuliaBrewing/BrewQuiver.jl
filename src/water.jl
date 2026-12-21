@@ -49,14 +49,24 @@ mash_ph(res[:mash])
 ```
 """
 function BrewingFormulas.mash_ph(c::Contents)
-    grains = [s for s in c.solids if s isa Addition{Fermentable, KgQ} && !soluble(s.ingredient)]
+    grains, unknown = _Grain[], String[]
+    for s in c.solids
+        s isa Addition{Fermentable, KgQ} || continue
+        i = s.ingredient
+        soluble(i) && continue
+        push!(grains, _Grain(s.amount, i.di_ph, i.buffering))
+        i.di_ph === nothing && i.color > _DARK && !(i.name in unknown) && push!(unknown, i.name)
+    end
     isempty(grains) && throw(ArgumentError(
         "there is no grain to mash in these contents: take a node before its mash rest"))
-    unknown = unique(s.ingredient.name for s in grains
-                     if s.ingredient.di_ph === nothing && s.ingredient.color > _DARK)
-    isempty(unknown) || @warn "the distilled water pH of $(join(repr.(unknown), ", ")) is not " *
-                              "known: taken as pale base malt, which overestimates the mash pH"
-    grist = [(mass = s.amount, di_ph = s.ingredient.di_ph, buffering = s.ingredient.buffering)
-             for s in grains]
-    return mash_ph(grist, uconvert(u"L", volume(c)), residual_alkalinity(c))
+    isempty(unknown) || _warn(() -> "the distilled water pH of $(join(repr.(unknown), ", ")) is " *
+                                    "not known: taken as pale base malt, which overestimates the mash pH")
+    return mash_ph(grains, uconvert(u"L", volume(c)), residual_alkalinity(c); acids = ())
+end
+
+# a grain of the mash, as BrewingFormulas' `mash_ph` reads it
+struct _Grain
+    mass::KgQ
+    di_ph::Union{Nothing, Float64}
+    buffering::Union{Nothing, Float64}
 end

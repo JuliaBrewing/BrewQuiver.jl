@@ -1021,6 +1021,7 @@ end
     @test Target(:fermentor, :gravity, 1.05u"sg").f === gravity
     @test Target(:wort, ibu, 30, "IBUs").goal === 30.0u"IBU"
     @test Target(:wort, "mcu", 10, "").goal === 10.0
+    @test Target(:mash, "mash_ph", 5.4, "").f === mash_ph
     @test_throws ArgumentError Target(:wort, "bitterness", 30, "IBUs")
     @test_throws ArgumentError Target(:wort, "ibu", 30, "BU")
     # the units by name are BeerJSON's

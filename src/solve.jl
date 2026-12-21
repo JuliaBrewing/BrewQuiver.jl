@@ -38,7 +38,7 @@ Setting(edge::Pair{Symbol, Symbol}, field::Symbol; index::Integer = 1) = Setting
 # function of contents and any unit go through dynamic dispatch, in `_on_other`): the
 # measures by their names, and the units by their names in BeerJSON.
 const _MEASURES = (volume, gravity, original_gravity, carbonation, abv, abw, ibu, srm, mcu,
-                   real_extract, apparent_attenuation, temperature, total_mass, grist,
+                   real_extract, apparent_attenuation, temperature, total_mass, grist, mash_ph,
                    residual_alkalinity)
 
 const _TARGET_UNITS = (
@@ -73,7 +73,7 @@ application gives them, e.g. `Target(:fermentor, "gravity", 12.5, "plato")`.
 
 The measures by name are `volume`, `gravity`, `original_gravity`, `carbonation`, `abv`,
 `abw`, `ibu`, `srm`, `mcu`, `real_extract`, `apparent_attenuation`, `temperature`,
-`total_mass`, `grist` and `residual_alkalinity`: the ones the WebAssembly build
+`total_mass`, `grist`, `mash_ph` and `residual_alkalinity`: the ones the WebAssembly build
 knows, with the units by name.
 """
 struct Target{F}
