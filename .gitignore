@@ -1,3 +1,8 @@
 Manifest.toml
 Manifest-v*.toml
 docs/build/
+# the demo "Try it in your browser", made by wasm/demo.jl in the docs build (not in
+# docs/src/demo, whose files are copied to the site, where an ignore file would keep
+# them out of the deployed pages)
+docs/src/demo/partigyle.quiver.json
+docs/src/demo/partigyle.wasm
