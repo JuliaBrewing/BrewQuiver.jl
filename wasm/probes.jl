@@ -95,55 +95,55 @@ end
 # the estimated pH of the mash of the single batch, with `pale_kg` of pale malt
 p8(pale_kg::Float64) = mash_ph(brew(build_quiver(pale_kg))[:mash])
 
-# The demo of the documentation (docs/src/demo): the parti-gyle of
-# examples/fullers_partigyle.jl, read from its file of quivers. Its entries share a state, the
-# quiver and its brew, kept between the calls of the page: `demo_load` reads and brews it,
-# `demo_set` changes an input and calls `rebrew!`, `demo_input` and `demo_result` read the
-# inputs and the results. Each one takes and returns Float64 (or the JSON, for `demo_load`).
-mutable struct DemoState
+# A session, as a GUI holds one: the parti-gyle of examples/fullers_partigyle.jl, read from
+# its file of quivers, then edited and brewed again. Its entries share a state, the quiver
+# and its brew, kept between calls: `session_load` reads and brews it, `session_set` changes
+# an input and calls `rebrew!`, `session_input` and `session_result` read the inputs and the
+# results. Each one takes and returns Float64 (or the JSON, for `session_load`).
+mutable struct SessionState
     q::typeof(Quiver())
     res::typeof(brew(Quiver()))
     recomputed::Vector{Symbol}      # the nodes recomputed by the last `rebrew!`
 end
-const DEMO = Ref{Union{Nothing, DemoState}}(nothing)
+const SESSION = Ref{Union{Nothing, SessionState}}(nothing)
 
-# the beers, in the rows of the page, and the arrows of the inputs: the blends (the share of
-# a gyle in a beer) and the fermentation of the second gyle
-const DEMO_BEERS = (:barley_wine, :esb, :pale_ale, :bitter)
-const DEMO_BLENDS = (:bright1 => :esb, :bright2 => :esb, :bright3 => :pale_ale)
-const DEMO_FERMENT = :fermentor2 => :beer2
+# the beers, and the arrows of the inputs: the blends (the share of a gyle in a beer) and the
+# fermentation of the second gyle
+const SESSION_BEERS = (:barley_wine, :esb, :pale_ale, :bitter)
+const SESSION_BLENDS = (:bright1 => :esb, :bright2 => :esb, :bright3 => :pale_ale)
+const SESSION_FERMENT = :fermentor2 => :beer2
 
 # reads the quiver from the text of its file and brews it; the number of its nodes
-function demo_load(json::String)
+function session_load(json::String)
     q = readjson(Quiver, IOBuffer(json))
     res = brew(q)
-    DEMO[] = DemoState(q, res, Symbol[])
+    SESSION[] = SessionState(q, res, Symbol[])
     return Float64(length(nodes(q)))
 end
 
-_demo() = DEMO[]::DemoState
+_session() = SESSION[]::SessionState
 
 # the value of the input `i` in the quiver, in percent: the share of a gyle in a blend
 # (1 to 3), or the attenuation of the second fermentation (4)
-function demo_input(i::Float64)
-    s = _demo()
+function session_input(i::Float64)
+    s = _session()
     if 1 <= i <= 3
-        a = only(s.q[DEMO_BLENDS[Int(i)]])::Transfer
+        a = only(s.q[SESSION_BLENDS[Int(i)]])::Transfer
         return 100 * (a.amount::Float64)
     end
-    f = only(s.q[DEMO_FERMENT])::Ferment
+    f = only(s.q[SESSION_FERMENT])::Ferment
     return 100 * something(f.attenuation, NaN)
 end
 
 # sets the input `i` to `value` percent, and brews again what depends on it; the number of
 # nodes recomputed
-function demo_set(i::Float64, value::Float64)
-    s = _demo()
+function session_set(i::Float64, value::Float64)
+    s = _session()
     if 1 <= i <= 3
-        e = DEMO_BLENDS[Int(i)]
+        e = SESSION_BLENDS[Int(i)]
         s.q[e] = Transfer(value * u"percent")
     else
-        e = DEMO_FERMENT
+        e = SESSION_FERMENT
         f = only(s.q[e])::Ferment
         s.q[e] = Ferment(temperature = f.temperature, time = f.time, attenuation = value * u"percent")
     end
@@ -152,13 +152,13 @@ function demo_set(i::Float64, value::Float64)
     return Float64(length(s.recomputed))
 end
 
-# the quantity `k` of the beer `b` (1 to 4, as in DEMO_BEERS): its volume in L (1), original
+# the quantity `k` of the beer `b` (1 to 4, as in SESSION_BEERS): its volume in L (1), original
 # gravity in sg (2), ABV in percent (3), bitterness in IBU (4), color in SRM (5), whether
 # the last `rebrew!` recomputed it (6: 1 or 0), and the red, green and blue of its color
 # (7 to 9, in 0:255)
-function demo_result(b::Float64, k::Float64)
-    s = _demo()
-    beer = DEMO_BEERS[Int(b)]
+function session_result(b::Float64, k::Float64)
+    s = _session()
+    beer = SESSION_BEERS[Int(b)]
     c = s.res[beer]
     k == 1 && return ustrip(u"L", volume(c))
     k == 2 && return ustrip(u"sg", original_gravity(c))
@@ -169,25 +169,25 @@ function demo_result(b::Float64, k::Float64)
     return Float64(srm_rgb(srm(c))[Int(k) - 6])
 end
 
-demo_load_js(json::WasmTarget.WasmExternRef) = demo_load(WasmTarget.from_js_string(json))
+session_load_js(json::WasmTarget.WasmExternRef) = session_load(WasmTarget.from_js_string(json))
 
-# the entries of the demo's module, with their argument types (as compiled: the JSON as a
+# the entries of the session's module, with their argument types (as compiled: the JSON as a
 # JavaScript string)
-const DEMO_ENTRIES = [
-    (name = "demo_load", f = demo_load_js, types = (WasmTarget.WasmExternRef,)),
-    (name = "demo_input", f = demo_input, types = (Float64,)),
-    (name = "demo_set", f = demo_set, types = (Float64, Float64)),
-    (name = "demo_result", f = demo_result, types = (Float64, Float64)),
+const SESSION_ENTRIES = [
+    (name = "session_load", f = session_load_js, types = (WasmTarget.WasmExternRef,)),
+    (name = "session_input", f = session_input, types = (Float64,)),
+    (name = "session_set", f = session_set, types = (Float64, Float64)),
+    (name = "session_result", f = session_result, types = (Float64, Float64)),
 ]
 
-# the demo's module, with all its entries
-compile_demo() = WasmTarget.compile(
-    [WasmTarget.Entry(e.f, e.types; name = e.name) for e in DEMO_ENTRIES];
+# the session's module, with all its entries
+compile_session() = WasmTarget.compile(
+    [WasmTarget.Entry(e.f, e.types; name = e.name) for e in SESSION_ENTRIES];
     config = WasmTarget.Config(exception_mode = :control))
 
 # the file of quivers of the parti-gyle, made by examples/fullers_partigyle.jl (whose output
-# is silenced), so that the demo can't drift from the example
-function demo_json()
+# is silenced), so that the session can't drift from the example
+function partigyle_json()
     m = Module(:FullersPartigyle)
     redirect_stdout(devnull) do
         Base.include(m, joinpath(@__DIR__, "..", "examples", "fullers_partigyle.jl"))

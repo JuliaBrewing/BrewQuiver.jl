@@ -110,9 +110,9 @@ julia --project=wasm -e 'using Pkg; Pkg.instantiate()'
 julia --project=wasm wasm/run.jl            # all the probes, or name some: p2 p3
 ```
 
-The probe `demo` checks the module of the demo of the documentation ("Try it in your
-browser", `docs/src/demo`), whose entries keep the quiver and its brew between calls: a
-function the page calls is an entry in `wasm/probes.jl`, checked there.
+The probe `session` keeps a quiver and its brew between calls, as a GUI does: it reads
+the parti-gyle from its file of quivers, replaces arrows and calls `rebrew!`, comparing
+every result with native Julia.
 
 A rejected probe prints the verifier errors that are not cascades of others, with the
 full text in `wasm/build/<probe>.rejection.txt`: each names the statement and the

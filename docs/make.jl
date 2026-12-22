@@ -21,7 +21,6 @@ makedocs(;
         "Tutorials" => [
             "A single batch" => "tutorials/single_batch.md",
             "A parti-gyle" => "tutorials/partigyle.md",
-            "Try it in your browser" => "demo/index.md",
             "A BeerJSON recipe" => "tutorials/beerjson.md",
         ],
         "Guide" => [
