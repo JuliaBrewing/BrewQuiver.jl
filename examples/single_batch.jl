@@ -75,7 +75,7 @@ for r in rest_temperatures(res, q)
     println("Mash rest from :", r.node, ": ", round(u"°C", r.mixed; digits = 1), " by mixing, ",
             round(u"°C", r.rest; digits = 1), " at the rest")
 end
-println("Priming sugar for 2.4 vols: ", round(u"g", priming_mass(res[:beer => :bottling][1].moved, 2.4u"vols"); digits = 1))
+println("Priming sugar for 2.4 vols: ", round(u"g", priming_mass(res[:beer => :bottling][1].moved, 2.4u"volsCO2"); digits = 1))
 
 # the timeline of the brew, starting at 8:00: the stages of each vessel, and a chart of the
 # brew day
@@ -90,7 +90,7 @@ println("\nOverfilled vessels: ", isempty(overfilled(res, q)) ? "none" : overfil
 # a carbonation
 println()
 sol = solve!(q, :fermentor => gravity => 1.052u"sg", :wort => ibu => 35u"IBU",
-             :kettle => volume => 28u"L", :bottles => carbonation => 2.4u"vols";
+             :kettle => volume => 28u"L", :bottles => carbonation => 2.4u"volsCO2";
              vary = [Amount(:pale, :crystal), Amount(:goldings), Amount(:sparge_water),
                      Amount(:priming_sugar)])
 display(sol); println()

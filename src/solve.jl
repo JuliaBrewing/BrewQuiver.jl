@@ -53,7 +53,7 @@ const _TARGET_UNITS = (
     "EBC" => UnitfulBrewing.EBC, "Lovi" => UnitfulBrewing.°L, "SRM" => UnitfulBrewing.SRM,
     "ppm" => u"ppm", "ppb" => u"ppb", "mg/l" => u"mg/L",
     "IBUs" => UnitfulBrewing.IBU,
-    "vols" => UnitfulBrewing.vols, "g/l" => u"g/L",
+    "vols" => UnitfulBrewing.volsCO2, "g/l" => u"g/L",
     "%" => u"percent")
 
 """
@@ -68,8 +68,9 @@ degrees Plato or Brix (by the gravity model of the brew), carbonation in volumes
 per litre, concentrations in milligrams per litre and in parts per million. The measure can
 also be given by its name (`:gravity`, `"ibu"`, ...), and the goal by its `value` and the
 name of its `unit` in BeerJSON (`"sg"`, `"plato"`, `"brix"`, `"EBC"`, `"Lovi"`, `"SRM"`,
-`"l"`, `"gal"`, `"vols"`, `"g/l"`, ..., or `""` for a plain number), as a graphical
-application gives them, e.g. `Target(:fermentor, "gravity", 12.5, "plato")`.
+`"l"`, `"gal"`, `"vols"`, `"g/l"`, ..., or `""` for a plain number, with `"vols"` the
+volumes of CO₂ of a carbonation), as a graphical application gives them, e.g.
+`Target(:fermentor, "gravity", 12.5, "plato")`.
 
 The measures by name are `volume`, `gravity`, `original_gravity`, `carbonation`, `abv`,
 `abw`, `ibu`, `srm`, `mcu`, `real_extract`, `apparent_attenuation`, `temperature`,
@@ -164,9 +165,9 @@ end
 # the equivalence between two dimensions of a measure and of its goal (an expression of the
 # gravity model of the brew, for the sugar scales), or `nothing`
 function _equivalence(a, b)
-    vols, plato, density = dimension(UnitfulBrewing.vols), dimension(UnitfulBrewing.°P), dimension(u"mg/L")
+    co2, plato, density = dimension(UnitfulBrewing.volsCO2), dimension(UnitfulBrewing.°P), dimension(u"mg/L")
     pair(x, y) = (a == x && b == y) || (a == y && b == x)
-    pair(vols, density) && return CarbonationDensity()
+    pair(co2, density) && return CarbonationDensity()
     pair(NoDims, plato) && return :(models.gravity)
     pair(NoDims, density) && return DensityConcentration()
     return nothing

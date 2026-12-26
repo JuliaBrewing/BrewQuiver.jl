@@ -22,8 +22,18 @@ const KJQ = typeof(1.0u"kJ")
 const HCQ = typeof(1.0u"kJ/K")
 
 const ETHANOL_DENSITY_20C = 0.78924u"kg/L"   # CRC Handbook of Chemistry and Physics
-const CO2_PER_VOLS = 1.977u"g/L"         # density of CO₂ at 0 °C and 1 atm (as in UnitfulBrewing)
 const ETHANOL_PER_CO2 = 46.068 / 44.0095 # equimolar ethanol and CO₂ in alcoholic fermentation
+
+# A carbonation level, in volumes of CO₂ (`volsCO2`). A level in `vols`, volumes of
+# dissolved gas of any kind, does not say which gas, and is rejected.
+_carbonation_level(level::UnitfulBrewing.Carbonation) = uconvert(u"volsCO2", float(level))
+_carbonation_level(::UnitfulBrewing.DissolvedGas) =
+    _fail(() -> "a carbonation must be in volumes of CO₂, e.g. 2.5u\"volsCO2\"; `vols` counts " *
+                "volumes of dissolved gas of any kind, so it does not say which gas")
+
+# The same level as a mass concentration of CO₂, with UnitfulBrewing's `CarbonationDensity`
+# (1 volsCO2 is 1.977 g/L, the density of CO₂ at 0 °C and 1 atm).
+_co2_density(level) = uconvert(u"g/L", _carbonation_level(level), CarbonationDensity())
 
 """
     Minerals(; calcium = 0u"mg", magnesium = 0u"mg", sodium = 0u"mg", chloride = 0u"mg",
@@ -341,9 +351,9 @@ BrewingFormulas.srm(m::ColorModel, l::Liquid; eq = DEFAULT_MODELS.gravity) = srm
 """
     carbonation(liquid; eq = SugarGravityQuad())
 
-The dissolved CO₂ of the `liquid`, in `vols`.
+The dissolved CO₂ of the `liquid`, in `volsCO2`, the volumes of CO₂ brewers call "vols".
 """
 function carbonation(l::Liquid; eq = DEFAULT_MODELS.gravity)
     v = volume(l; eq)
-    return iszero(v) ? 0.0u"vols" : ustrip(u"g/L", l.co2 / v) / ustrip(u"g/L", CO2_PER_VOLS) * u"vols"
+    return iszero(v) ? 0.0u"volsCO2" : uconvert(u"volsCO2", l.co2 / v, CarbonationDensity())
 end

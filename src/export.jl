@@ -261,7 +261,7 @@ function recipe(res::BrewResult, q::Quiver, product::Symbol; name::AbstractStrin
         apparent_attenuation = P(apparent_attenuation(beer)),
         ibu_estimate = (method = get(method, typeof(res.models.bitterness), "Other"),),
         color_estimate = BJ.ColorType{_BJI, _BJT}(srm(res.models.color, beer; eq = res.models.gravity)),
-        carbonation = carbonated ? ustrip(u"vols", carbonation(res[product]; eq = res.models.gravity)) : nothing)
+        carbonation = carbonated ? ustrip(u"volsCO2", carbonation(res[product]; eq = res.models.gravity)) : nothing)
 end
 
 """

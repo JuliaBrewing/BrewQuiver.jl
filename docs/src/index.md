@@ -33,7 +33,7 @@ crystal ─┼─▶ mash ─MashRest─▶ rested ─Drain─▶ kettle ─Boil
   chosen per brew (Tinseth or Rager, Morey, ...).
 - **Units everywhere** with [Unitful.jl](https://github.com/PainterQubits/Unitful.jl) and
   [UnitfulBrewing.jl](https://github.com/JuliaBrewing/UnitfulBrewing.jl): `4.5u"kg"`,
-  `1.052u"sg"`, `12u"°P"`, `35u"IBU"`, `2.4u"vols"`.
+  `1.052u"sg"`, `12u"°P"`, `35u"IBU"`, `2.4u"volsCO2"`.
 - **Brewing techniques**: batch and fly sparging, step mashes, decoctions, hop stands, dry
   hops, bottle priming and forced carbonation, parti-gyles and blends.
 - **Equipment**: capacities, dead spaces, grain absorption, evaporation and drain rates.

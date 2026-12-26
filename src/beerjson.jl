@@ -648,7 +648,7 @@ function Quiver(r::BJ.RecipeType; equipment::Union{Nothing, BJ.EquipmentType} = 
                      attenuation = has_culture ? nothing : something(att, attenuation)))
     connect!(q, :beer => :packaging, Drain())
     r.carbonation === nothing ||
-        connect!(q, :packaging => :packaged, Carbonate(r.carbonation * u"vols"))
+        connect!(q, :packaging => :packaged, Carbonate(r.carbonation * u"volsCO2"))
 
     # solving for the volumes not given, and the calibration
     solve_sparge = !isempty(mashed) && any(s -> s[1] === nothing, sparges)

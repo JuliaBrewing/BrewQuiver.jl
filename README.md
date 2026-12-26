@@ -212,13 +212,15 @@ targets, by Newton's method on its brews. A target is `node => f => goal`, for a
 ...), with the goal in any unit of its dimension or of an equivalent one (a gravity in °P or
 Brix is converted with the gravity model, a carbonation in g/L with the density of CO₂). A
 graphical application gives it by names, with the unit names of BeerJSON:
-`Target(:fermentor, "gravity", 12.5, "plato")`. What varies is the amount of lots, `Amount(:pale, :crystal)` scaling them together
-(with the transfers of masses and volumes leaving them), or a numeric field of an arrow,
-`Setting(:kettle => :wort, :stand)`; there are as many as targets.
+`Target(:fermentor, "gravity", 12.5, "plato")`; as in BeerJSON, the unit name `"vols"` is a
+carbonation, volumes of CO₂, which is UnitfulBrewing's `volsCO2`. What varies is the amount
+of lots, `Amount(:pale, :crystal)` scaling them together (with the transfers of masses and
+volumes leaving them), or a numeric field of an arrow, `Setting(:kettle => :wort, :stand)`;
+there are as many as targets.
 
 ```julia
 sol = solve!(q, :fermentor => gravity => 1.052u"sg", :wort => ibu => 35u"IBU",
-             :kettle => volume => 28u"L", :bottles => carbonation => 2.4u"vols";
+             :kettle => volume => 28u"L", :bottles => carbonation => 2.4u"volsCO2";
              vary = [Amount(:pale, :crystal), Amount(:goldings), Amount(:sparge_water),
                      Amount(:priming_sugar)])
 ```

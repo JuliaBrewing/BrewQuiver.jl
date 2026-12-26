@@ -18,7 +18,9 @@ litre, concentrations in mg/L or in ppm. The value reached is given in the unit 
 
 A graphical application gives a target by names: the name of the measure and the value and
 unit of the goal, with the unit names of BeerJSON (`"sg"`, `"plato"`, `"brix"`, `"EBC"`,
-`"Lovi"`, `"SRM"`, `"l"`, `"gal"`, `"vols"`, `"g/l"`, ..., or `""` for a plain number):
+`"Lovi"`, `"SRM"`, `"l"`, `"gal"`, `"vols"`, `"g/l"`, ..., or `""` for a plain number).
+As in BeerJSON, the unit name `"vols"` is a carbonation, volumes of CO₂, which is
+UnitfulBrewing's `volsCO2`:
 
 ```@example solve
 Target(:fermentor, "gravity", 12.5, "plato")
@@ -52,7 +54,7 @@ a pre-boil volume and a carbonation:
 
 ```@example solve
 sol = solve!(q, :fermentor => gravity => 1.052u"sg", :wort => ibu => 35u"IBU",
-             :kettle => volume => 28u"L", :bottles => carbonation => 2.4u"vols";
+             :kettle => volume => 28u"L", :bottles => carbonation => 2.4u"volsCO2";
              vary = [Amount(:pale, :crystal), Amount(:goldings), Amount(:sparge_water),
                      Amount(:priming_sugar)])
 ```
