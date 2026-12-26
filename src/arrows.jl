@@ -360,8 +360,7 @@ function transform(f::Ferment, c::Contents, models)
     grown = 0.11 / 2.0665 * Δe
     fermented = Liquid(l.water, l.extract - Δe, l.alcohol + Δe / 2.0665, l.isoalpha, l.color,
                        0.0u"g", 0.0u"kJ", l.minerals)
-    residual = uconvert(u"g", ustrip(u"vols", residual_co2(f.temperature)) * CO2_PER_VOLS *
-                              volume(fermented; eq))
+    residual = uconvert(u"g", _co2_density(residual_co2(f.temperature)) * volume(fermented; eq))
     co2 = min(residual, l.co2 + produced)
     fermented = with_temperature(Liquid(fermented.water, fermented.extract, fermented.alcohol,
                                         fermented.isoalpha, fermented.color, co2, 0.0u"kJ",
@@ -409,12 +408,12 @@ end
     priming_mass(contents, carbonation; sugar = CornSugar(), eq = SugarGravityQuad())
 
 The mass of priming `sugar` that [`Prime`](@ref) needs to bring `contents` to the
-`carbonation` level, accounting for the CO₂ already dissolved and for the change of volume
-due to the ethanol and water produced.
+`carbonation` level, in volumes of CO₂ (`2.5u"volsCO2"`), accounting for the CO₂ already
+dissolved and for the change of volume due to the ethanol and water produced.
 """
 function priming_mass(c::Contents, carbonation; sugar::AbstractPrimingSugar = CornSugar(),
                       eq = DEFAULT_MODELS.gravity)
-    target = ustrip(u"vols", carbonation) * CO2_PER_VOLS
+    target = _co2_density(carbonation)
     l, s = c.liquid, 0.0u"kg"
     for _ in 1:50
         needed = uconvert(u"g", target * volume(_prime(l, s, sugar); eq)) - l.co2
@@ -429,20 +428,20 @@ end
 """
     Carbonate(carbonation; time = 2u"d")
 
-Forced carbonation of the contents of a node to the `carbonation` level, with CO₂ from
-outside the quiver (released as a negative mass), taking the given `time`.
+Forced carbonation of the contents of a node to the `carbonation` level, in volumes of CO₂
+(`2.5u"volsCO2"`), with CO₂ from outside the quiver (released as a negative mass), taking
+the given `time`.
 """
 struct Carbonate <: AbstractTransformation
-    carbonation::typeof(1.0u"vols")
+    carbonation::typeof(1.0u"volsCO2")
     time::typeof(1.0u"d")
 end
 Carbonate(level::Unitful.Quantity; time = 2u"d") =
-    Carbonate(uconvert(u"vols", float(level)), uconvert(u"d", float(time)))
+    Carbonate(_carbonation_level(level), uconvert(u"d", float(time)))
 
 function transform(k::Carbonate, c::Contents, models)
     l = c.liquid
-    target = uconvert(u"g", ustrip(u"vols", k.carbonation) * CO2_PER_VOLS *
-                            volume(l; eq = models.gravity))
+    target = uconvert(u"g", _co2_density(k.carbonation) * volume(l; eq = models.gravity))
     added = max(0.0u"g", target - l.co2)
     l = Liquid(l.water, l.extract, l.alcohol, l.isoalpha, l.color, l.co2 + added, l.heat,
                l.minerals)

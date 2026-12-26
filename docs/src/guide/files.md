@@ -83,9 +83,10 @@ The document is a JGF graph:
 
 Quantities are written as in BeerJSON, `{"unit": ..., "value": ...}`, in the units `kg`,
 `g`, `mg`, `l`, `ml`, `min`, `hr`, `day`, `C`, `l/kg`, `l/hr`, `1/hr`, `l/min`, `vols`,
-`SRM`, `mg/l`, `g/ml`, `sg`, `IBU` and `%`. The other values (arrows, timings, liquids,
-minerals, solids, vessels, priming sugars) are objects of their fields with their
-`"type"`; an [`Addition`](@ref) refers to its ingredient by name. New arrow types are
-written once registered; see [Extending BrewQuiver](@ref).
+`SRM`, `mg/l`, `g/ml`, `sg`, `IBU` and `%`. As in BeerJSON, the unit `vols` is a
+carbonation, volumes of CO₂, which is UnitfulBrewing's `volsCO2`. The other values
+(arrows, timings, liquids, minerals, solids, vessels, priming sugars) are objects of their
+fields with their `"type"`; an [`Addition`](@ref) refers to its ingredient by name. New
+arrow types are written once registered; see [Extending BrewQuiver](@ref).
 
 A JSON Schema of the format is planned.

@@ -215,14 +215,18 @@ end
 
     # priming and forced carbonation
     beer = Contents(liquid(f))
-    s = priming_mass(beer, 2.5u"vols")
+    s = priming_mass(beer, 2.5u"volsCO2")
     primed, _ = transform(Prime(), beer + Contents(dextrose => s), models)
-    @test carbonation(primed) ≈ 2.5u"vols"
+    @test carbonation(primed) ≈ 2.5u"volsCO2"
     @test total_mass(primed) ≈ total_mass(beer) + s
-    @test s ≈ priming_sugar(CornSugar(), volume(beer), 2.5u"vols", 20u"°C") rtol = 2e-2
-    forced, rk = transform(Carbonate(2.5u"vols"), beer, models)
-    @test carbonation(forced) ≈ 2.5u"vols"
+    @test s ≈ priming_sugar(CornSugar(), volume(beer), 2.5u"volsCO2", 20u"°C") rtol = 2e-2
+    forced, rk = transform(Carbonate(2.5u"volsCO2"), beer, models)
+    @test carbonation(forced) ≈ 2.5u"volsCO2"
     @test total_mass(forced) ≈ total_mass(beer) - rk.co2
+    @test liquid(forced).co2 ≈ uconvert(u"g/L", 2.5u"volsCO2", CarbonationDensity()) * volume(forced)
+    # a carbonation is in volumes of CO₂; `vols`, of gas of any kind, doesn't say which gas
+    @test_throws ArgumentError Carbonate(2.5u"vols")
+    @test_throws ArgumentError priming_mass(beer, 2.5u"vols")
 end
 
 function single_batch(; priming = 110u"g")
@@ -316,9 +320,9 @@ end
     @test abv(res[:bottles]) > abv(beer)
     @test isempty(solids(res[:bottles]))
     racked = only(res[:beer => :bottling]).moved
-    s = priming_mass(racked, 2.4u"vols")
+    s = priming_mass(racked, 2.4u"volsCO2")
     q2 = single_batch(priming = s)
-    @test carbonation(brew(q2)[:bottles]) ≈ 2.4u"vols"
+    @test carbonation(brew(q2)[:bottles]) ≈ 2.4u"volsCO2"
     @test products(res, q) == Dict(:bottles => res[:bottles])
 
     # conservation of everything, and of the extract equivalent and the color
@@ -966,7 +970,7 @@ end
     # several targets at once: gravity, bitterness, pre-boil volume and carbonation
     q = single_batch()
     s = solve!(q, :fermentor => gravity => 1.052u"sg", :wort => ibu => 35u"IBU",
-               :kettle => volume => 28u"L", :bottles => carbonation => 2.4u"vols";
+               :kettle => volume => 28u"L", :bottles => carbonation => 2.4u"volsCO2";
                vary = [Amount(:pale, :crystal), Amount(:goldings), Amount(:sparge_water),
                        Amount(:priming_sugar)])
     @test s.converged
@@ -974,7 +978,7 @@ end
     @test gravity(res[:fermentor]) ≈ 1.052u"sg" rtol = 1e-8
     @test ibu(res[:wort]) ≈ 35u"IBU" rtol = 1e-8
     @test volume(res[:kettle]) ≈ 28u"L" rtol = 1e-8
-    @test carbonation(res[:bottles]) ≈ 2.4u"vols" rtol = 1e-8
+    @test carbonation(res[:bottles]) ≈ 2.4u"volsCO2" rtol = 1e-8
     # the transfers of masses from the hops scale with them
     @test [a.amount for a in q[:goldings => :kettle]] ≈
           [30u"g", 20u"g"] .* (only(solids(q[:goldings].initial)).amount / 50u"g")
@@ -1021,6 +1025,7 @@ end
     @test Target(:fermentor, :gravity, 1.05u"sg").f === gravity
     @test Target(:wort, ibu, 30, "IBUs").goal === 30.0u"IBU"
     @test Target(:wort, "mcu", 10, "").goal === 10.0
+    @test Target(:bottles, "carbonation", 2.4, "vols").goal === 2.4u"volsCO2"
     @test Target(:mash, "mash_ph", 5.4, "").f === mash_ph
     @test_throws ArgumentError Target(:wort, "bitterness", 30, "IBUs")
     @test_throws ArgumentError Target(:wort, "ibu", 30, "BU")
@@ -1314,6 +1319,17 @@ end
     @test samebrew(fullers(), roundtrip(fullers()))
     k = quietly(() -> Quiver(sample_recipe("converted", "Kolsh.json")))
     @test samebrew(k, roundtrip(k; results = brew(k)))
+
+    # a carbonation is written in the unit "vols", as in BeerJSON, and read as volsCO2
+    c = single_batch()
+    add!(c, :kegged)
+    connect!(c, :bottles => :kegged, Carbonate(2.4u"volsCO2"))
+    written = BrewQuiver.JSON.parse(sprint(io -> writejson(io, c)))
+    arrow = only(e["metadata"]["arrow"] for e in written["graph"]["edges"]
+                 if e["relation"] == "Carbonate")
+    @test arrow["carbonation"] == Dict("unit" => "vols", "value" => 2.4)
+    @test only(c[:bottles => :kegged]).carbonation === 2.4u"volsCO2"
+    @test samebrew(c, roundtrip(c))
 
     # errors
     bad = single_batch()
