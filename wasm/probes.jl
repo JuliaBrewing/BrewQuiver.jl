@@ -95,6 +95,34 @@ end
 # the estimated pH of the mash of the single batch, with `pale_kg` of pale malt
 p8(pale_kg::Float64) = mash_ph(brew(build_quiver(pale_kg))[:mash])
 
+# a digest of `s`, as a probe returns a number: its FNV-1a hash, in the 52 bits of the
+# significand of a Float64, so that the comparison with native is exact
+function digest(s::String)
+    h = 0xcbf29ce484222325
+    for c in codeunits(s)
+        h = (h ⊻ c) * 0x00000100000001b3
+    end
+    return Float64(h & 0x000fffffffffffff)
+end
+
+# the file of quivers of a quiver read from `json` and written again, as a GUI saves what it
+# opened: the digest of its text
+function p9(json::String)
+    q = readjson(Quiver, IOBuffer(json))
+    io = IOBuffer()
+    writejson(io, q)
+    return digest(String(take!(io)))
+end
+
+# the same with the values of the brew, read back again: the original gravity of the chilled
+# wort of the quiver of the file written
+function p10(json::String)
+    q = readjson(Quiver, IOBuffer(json))
+    io = IOBuffer()
+    writejson(io, q; results = brew(q))
+    return og_chilled(readjson(Quiver, IOBuffer(String(take!(io)))))
+end
+
 # A session, as a GUI holds one: the parti-gyle of examples/fullers_partigyle.jl, read from
 # its file of quivers, then edited and brewed again. Its entries share a state, the quiver
 # and its brew, kept between calls: `session_load` reads and brews it, `session_set` changes
@@ -198,6 +226,8 @@ end
 # the entries compiled for probes with String arguments: JavaScript passes a string as a host
 # reference, which WasmTarget converts to a String
 p3_js(json::WasmTarget.WasmExternRef) = p3(WasmTarget.from_js_string(json))
+p9_js(json::WasmTarget.WasmExternRef) = p9(WasmTarget.from_js_string(json))
+p10_js(json::WasmTarget.WasmExternRef) = p10(WasmTarget.from_js_string(json))
 p7_js(measure::WasmTarget.WasmExternRef, value::Float64, unit::WasmTarget.WasmExternRef) =
     p7(WasmTarget.from_js_string(measure), value, WasmTarget.from_js_string(unit))
 
@@ -216,4 +246,8 @@ const PROBES = [
     (name = "p7", f = p7, js = p7_js, types = (String, Float64, String),
      args = ("gravity", 12.5, "plato"), gap = false),
     (name = "p8", f = p8, js = nothing, types = (Float64,), args = (4.5,), gap = false),
+    (name = "p9", f = p9, js = p9_js, types = (String,),
+     args = (sprint(io -> writejson(io, build_quiver(4.5))),), gap = false),
+    (name = "p10", f = p10, js = p10_js, types = (String,),
+     args = (sprint(io -> writejson(io, build_quiver(4.5))),), gap = false),
 ]

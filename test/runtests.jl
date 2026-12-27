@@ -1256,6 +1256,20 @@ end
     for bad in ("", "{", "[1,]", "{\"a\" 1}", "tru", "\"abc", "1.", "01x", "{} x", "\"\\x\"")
         @test_throws BrewQuiver._JSONError pj(bad)
     end
+
+    # written back as JSON.jl writes it: two spaces, the entries in their order, the numbers
+    # in the shortest form that reads back as the same number
+    text = BrewQuiver.json_text
+    for t in ("null", "true", "0", "-7", "9223372036854775807", "-9223372036854775808",
+              "1.5", "-0.0", "1e23", "[]", "{}", "\"a\\\"b\\\\c\\u0001\\n\"",
+              "[1, 2.5, null]", "\"\\u00e9\\ud83c\\udf7a\"",
+              """{"b": [1, {"c": {}}], "a": {"z": 1, "y": []}}""")
+        @test text(pj(t)) == J.json(J.parse(t); pretty = true)
+        @test plain(pj(text(pj(t)))) == plain(pj(t))
+    end
+    # JSON has no infinities nor NaN
+    @test_throws ArgumentError text(BrewQuiver._jfloat(NaN))
+    @test_throws ArgumentError text(BrewQuiver._jfloat(Inf))
 end
 
 @testset "Files of quivers" begin
@@ -1331,7 +1345,30 @@ end
     @test only(c[:bottles => :kegged]).carbonation === 2.4u"volsCO2"
     @test samebrew(c, roundtrip(c))
 
+    # a file read and written again is the same text, and only the stages that start empty
+    # have no initial contents
+    @test sprint(io -> writejson(io, readjson(Quiver, IOBuffer(s)))) == s
+    @test all(BrewQuiver._starts_empty(q[n].initial) == (q[n].initial ≈ Contents())
+              for n in nodes(q))
+
+    # the free data of a node view: numbers, strings, true or false, and lists and objects
+    # of those, in any order
+    v = single_batch()
+    free = nodeview(v, :mash)
+    free["pinned"], free["zoom"], free["position"] = true, 1.5, [120.0, 40.0]
+    free["tags"] = Any["a", 1, 2.5, true, nothing]
+    free["style"] = Dict{String, Any}("w" => 3, "dashes" => Any[1.0, 2.0])
+    written = sprint(io -> writejson(io, v))
+    back = nodeview(readjson(Quiver, IOBuffer(written)), :mash)
+    @test back["pinned"] === true && back["zoom"] === 1.5 && back["position"] == [120.0, 40.0]
+    @test back["tags"] == ["a", 1, 2.5, true, nothing]
+    @test back["style"]["w"] == 3 && back["style"]["dashes"] == [1.0, 2.0]
+    @test sprint(io -> writejson(io, readjson(Quiver, IOBuffer(written)))) == written
+
     # errors
+    free["odd"] = 1:3
+    @test_throws ArgumentError writejson(IOBuffer(), v)                   # not free data
+    @test_throws ArgumentError BrewQuiver._json_quantity(1.0u"m")        # not a unit of the files
     bad = single_batch()
     add!(bad, :other_pale, Fermentable("Pale ale malt"; color = 4u"°L") => 1u"kg")
     @test_throws ArgumentError writejson(IOBuffer(), bad)                 # two "Pale ale malt"

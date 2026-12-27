@@ -265,7 +265,7 @@ vesselchart(s; to = 13u"hr")
 ## WebAssembly
 
 The brewing path (building a quiver, `brew`, `rebrew!`, `timeline`, `solve!`, and reading
-a file of quivers) compiles to WebAssembly with
+and writing a file of quivers) compiles to WebAssembly with
 [WasmTarget.jl](https://github.com/GroupTherapyOrg/WasmTarget.jl), for a web version running
 the engine in the browser, with the same results as native Julia. The probes in `wasm/`
 check it, in CI. Arrows and other types defined outside BrewQuiver work natively only, and

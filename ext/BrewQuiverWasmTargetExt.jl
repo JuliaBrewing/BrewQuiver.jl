@@ -31,4 +31,12 @@ end
 # warnings, which go through logging natively
 WasmTarget.@wasm_overlay BrewQuiver._warn(message) = nothing
 
+# the mash pH written to a file of quivers: natively, the warning of `mash_ph` about a
+# grain with no distilled water pH is silenced with a logger, which this build has not (it
+# has no logging, and `_warn` is already silent here)
+WasmTarget.@wasm_overlay function BrewQuiver._quiet_mash_ph(c)
+    @inline
+    BrewQuiver._mash_ph(c)
+end
+
 end

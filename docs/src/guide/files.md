@@ -89,4 +89,8 @@ carbonation, volumes of CO₂, which is UnitfulBrewing's `volsCO2`. The other va
 fields with their `"type"`; an [`Addition`](@ref) refers to its ingredient by name. New
 arrow types are written once registered; see [Extending BrewQuiver](@ref).
 
+The entries of each object are written in the order above, the fields of a value in the
+order of its type, and the numbers in the shortest form that reads back as the same number,
+so that the same quiver always gives the same text.
+
 A JSON Schema of the format is planned.

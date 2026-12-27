@@ -62,6 +62,8 @@ for T in (Transfer, Drain, MashRest, Boil, Chill, Ferment, Prime, Carbonate, Rem
           Residue, HopMatter, YeastCake, Liquid, Minerals, Contents, Vessel,
           Sucrose, Glucose, CornSugar, PrimingSugar)
     register_json_type(T)
+    # the types of BrewQuiver are also written field by field, as the reader reads them
+    @eval _json_value(x::$T) = _json_struct(x)
 end
 _JSON_TYPES["Liquor"] = Liquid                           # (version 1 of the format)
 
@@ -310,24 +312,6 @@ function _field(v::JSONValue, f::String)
     return _get(v, f)
 end
 
-# Ingredients: as BeerJSON catalogue records, by name
-function _ingredients(q::Quiver)
-    byname = Dict{String, AbstractIngredient}()
-    for n in nodes(q), s in solids(q[n].initial)
-        s isa Addition || continue
-        i = s.ingredient
-        haskey(byname, i.name) && byname[i.name] != i && throw(ArgumentError(
-            "two different ingredients are named $(repr(i.name)): rename one to write the quiver"))
-        byname[i.name] = i
-    end
-    records(T) = [let r = _record(i, nothing)
-                      i isa Fermentable && i.buffering !== nothing && (r._extra["buffering"] = i.buffering)
-                      BJ.todict(r)
-                  end for i in sort!([i for i in values(byname) if i isa T]; by = i -> i.name)]
-    return Dict{String, Any}("fermentables" => records(Fermentable),
-                             "hop_varieties" => records(Hop), "cultures" => records(Culture))
-end
-
 # the ingredients of the file, read from their BeerJSON records
 function _read_ingredients(d::JSONValue)
     out = _Ingredients()
@@ -414,57 +398,384 @@ function _read_culture(x::JSONValue)
     return Culture(name, _fraction(a), Symbol(_string(_get(x, "type"))), Symbol(_string(_get(x, "form"))))
 end
 
-# the values computed by a brew, for the readers of the file
-function _computed(res::BrewResult, n::Symbol)
-    c = res[n]
-    iszero(mass(c.liquid)) && return nothing
-    eq, color = res.models.gravity, res.models.color
-    d = Dict{String, Any}(
-        "volume" => _tojs(uconvert(u"L", volume(c; eq))),
-        "gravity" => _tojs(gravity(c; eq)), "original_gravity" => _tojs(original_gravity(c; eq)),
-        "abv" => _tojs(uconvert(u"percent", abv(res.models.abv, c; eq))), "ibu" => _tojs(ibu(c; eq)),
-        "color" => _tojs(srm(color, c; eq)), "carbonation" => _tojs(carbonation(c; eq)),
-        "temperature" => _tojs(temperature(c)))
-    if any(s -> s isa Addition{Fermentable, KgQ} && !soluble(s.ingredient), c.solids)
-        d["mash_ph"] = Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do
-            mash_ph(c)
-        end
+# Writing the document: the quiver as a `JSONValue` (src/json.jl), built over the types of
+# BrewQuiver so that it compiles to WebAssembly, as the reader does (see "WebAssembly" in
+# CONTRIBUTING.md); the types registered by users are written by `_tojs`, natively.
+
+# the version of BrewQuiver written in the files (`pkgversion` reads the project of the
+# module at run time)
+const _VERSION_WRITTEN = string(pkgversion(@__MODULE__))
+
+#     @_json_free x
+#
+# The JSON value of a free value (the `view` of a node, a type registered by a user), whose
+# type is only known at run time: the chain of `isa` is written where the value is read, so
+# that no function is called on a value of an abstract type.
+macro _json_free(x)
+    quote
+        v = $(esc(x))
+        v === nothing ? JSON_NULL :
+        v isa Bool ? _jbool(v) :
+        v isa Int64 ? _jint(v) :
+        v isa Float64 ? _jfloat(v) :
+        v isa String ? _jstring(v) :
+        v isa Vector{Float64} ? _json_value(v) :
+        v isa Vector{Int64} ? _json_value(v) :
+        v isa Vector{String} ? _json_value(v) :
+        v isa Vector{Bool} ? _json_value(v) :
+        v isa Vector{Any} ? _json_free_array(v) :
+        v isa Dict{String, Any} ? _json_free_object(v) :
+        v isa JSON.Object{String, Any} ? _json_free_entries(v) :
+        _fail(() -> "this value cannot be written to a file of quivers: free data holds " *
+                    "numbers, strings, true or false, and lists and objects of those")
     end
-    return d
 end
 
-function _document(q::Quiver, res)
-    order = nodes(q)
-    rank = Dict(n => k for (k, n) in enumerate(sort(order; by = n -> q.rank[n])))
-    meta = Dict{String, Any}("format" => "BrewQuiver", "format_version" => FORMAT_VERSION,
-        "brewquiver_version" => string(pkgversion(@__MODULE__)),
-        "ingredients" => _ingredients(q),
-        "equipment" => Dict{String, Any}(String(k) => _tojs(v) for (k, v) in q.equipment))
-    if res !== nothing
-        meta["computed"] = Dict{String, Any}(
-            "models" => Dict{String, Any}(String(k) => string(nameof(typeof(v))) for (k, v) in pairs(res.models)),
-            "brewquiver_version" => string(pkgversion(@__MODULE__)))
+function _json_free_array(a::Vector{Any})
+    out = JSONValue[]
+    for x in a
+        push!(out, @_json_free x)
     end
-    nodes_ = Dict{String, Any}()
+    return _jarray(out)
+end
+# (by their keys, so that the same data is written the same way)
+function _json_free_object(d::Dict{String, Any})
+    o = Pair{String, JSONValue}[]
+    for k in sort!(collect(keys(d)))
+        push!(o, k => @_json_free d[k])
+    end
+    return _jobject(o)
+end
+# (the objects read from a file, in the order they were read in)
+function _json_free_entries(d::JSON.Object{String, Any})
+    o = Pair{String, JSONValue}[]
+    for (k, x) in d
+        push!(o, k => @_json_free x)
+    end
+    return _jobject(o)
+end
+
+# a quantity, in the unit of its type, as `{"unit": ..., "value": ...}`
+@generated function _json_quantity(x::Unitful.Quantity)
+    u = unit(x)
+    for (n, v) in _UNITS
+        v == u && return :(_jobject(["unit" => _jstring($n),
+                                     "value" => _jfloat(Float64(ustrip(x)))]))
+    end
+    return :(throw(ArgumentError($("a quantity in $u cannot be written to a file of quivers"))))
+end
+
+# The JSON value of a value of a type of BrewQuiver: the scalars, the quantities, the
+# vectors, and the structs as objects of their fields (`_json_struct`, by the types
+# registered above). A value of another type is written by `_tojs`, natively.
+_json_value(x::Bool) = _jbool(x)
+_json_value(x::Int64) = _jint(x)
+_json_value(x::Float64) = _jfloat(x)
+_json_value(x::String) = _jstring(x)
+_json_value(x::Symbol) = _jstring(String(x))
+_json_value(x::Unitful.Quantity) = _json_quantity(x)
+function _json_value(x::Vector{E}) where {E}
+    a = JSONValue[]
+    for v in x
+        push!(a, _json_value(v))
+    end
+    return _jarray(a)
+end
+_json_value(x::Vector{Any}) = _json_free_array(x)
+_json_value(x::Vector{AbstractSolid}) = _json_solids(x)
+_json_value(x::Addition) = _json_addition(x)
+_json_value(x::T) where {T} = @_json_free _tojs(x)
+
+function _json_solids(solids::Vector{AbstractSolid})
+    a = JSONValue[]
+    for s in solids
+        push!(a, _on_solid(_json_value, s)::JSONValue)
+    end
+    return _jarray(a)
+end
+
+# the name of the type of a value, as its `"type"` and the `"relation"` of an arrow
+@generated _type_name(x) = :($(string(nameof(x))))
+
+# an object of the fields of a struct, in their order, with its `"type"`: each field is read
+# by its name, with its own type, and the fields of an abstract type go through the closed
+# sets
+@generated function _json_struct(x::T) where {T}
+    body = Expr[]
+    for f in fieldnames(T)
+        v = Symbol("v_", f)
+        push!(body, :($v = getfield(x, $(QuoteNode(f)))))
+        for U in Base.uniontypes(fieldtype(T, f))
+            U === Nothing && continue
+            push!(body, :($v isa $U && push!(o, $(String(f)) => $(_json_field(U, v)))))
+        end
+    end
+    return quote
+        o = Pair{String, JSONValue}[]
+        push!(o, "type" => _jstring($(string(nameof(T)))))
+        $(body...)
+        _jobject(o)
+    end
+end
+
+# how a field of the type `U` is written: a value of an abstract type goes through its
+# closed set, called where the field is read (src/closed.jl)
+function _json_field(U, v)
+    isconcretetype(U) && return :(_json_value($v))
+    U <: AbstractArrow && return :(_on_arrow(_json_value, $v)::JSONValue)
+    U <: AbstractSolid && return :(_on_solid(_json_value, $v)::JSONValue)
+    U <: AbstractTiming && return :(_on_timing(_json_value, $v)::JSONValue)
+    throw(ArgumentError("a field of the type $U cannot be written to a file of quivers: add " *
+                        "it to `_json_field`, with a closed set of types (src/closed.jl)"))
+end
+
+# the portions refer to their ingredient by name
+function _json_addition(p::Addition)
+    o = Pair{String, JSONValue}[]
+    push!(o, "type" => _jstring("Addition"))
+    push!(o, "ingredient" => _jstring(p.ingredient.name))
+    push!(o, "amount" => _json_value(p.amount))
+    t = p.timing
+    push!(o, "timing" => t === nothing ? JSON_NULL : _on_timing(_json_value, t)::JSONValue)
+    return _jobject(o)
+end
+
+# Ingredients: as BeerJSON catalogue records, by name, as `_record` builds them for
+# BeerJSON.jl (src/library.jl), written here field by field
+
+function _ingredients_json(q::Quiver)
+    fermentables, hops, cultures = Dict{String, Fermentable}(), Dict{String, Hop}(),
+                                   Dict{String, Culture}()
+    for n in nodes(q), s in solids(q[n].initial)
+        _on_solid(x -> _catalogue!(fermentables, hops, cultures, x), s)
+    end
+    o = Pair{String, JSONValue}[]
+    push!(o, "fermentables" => _json_fermentables(fermentables))
+    push!(o, "hop_varieties" => _json_hops(hops))
+    push!(o, "cultures" => _json_cultures(cultures))
+    return _jobject(o)
+end
+
+# the ingredients of the lots, by name; the other solids carry none
+_catalogue!(fs, hs, cs, s::Addition) = _catalogue!(fs, hs, cs, s.ingredient)
+_catalogue!(fs, hs, cs, s::AbstractSolid) = nothing
+function _catalogue!(fs::Dict{String, Fermentable}, hs, cs, i::Fermentable)
+    (haskey(hs, i.name) || haskey(cs, i.name)) && _two_ingredients(i.name)
+    f = get(fs, i.name, nothing)
+    f === nothing || f == i || _two_ingredients(i.name)
+    fs[i.name] = i
+    return nothing
+end
+function _catalogue!(fs, hs::Dict{String, Hop}, cs, i::Hop)
+    (haskey(fs, i.name) || haskey(cs, i.name)) && _two_ingredients(i.name)
+    h = get(hs, i.name, nothing)
+    h === nothing || h == i || _two_ingredients(i.name)
+    hs[i.name] = i
+    return nothing
+end
+function _catalogue!(fs, hs, cs::Dict{String, Culture}, i::Culture)
+    (haskey(fs, i.name) || haskey(hs, i.name)) && _two_ingredients(i.name)
+    c = get(cs, i.name, nothing)
+    c === nothing || c == i || _two_ingredients(i.name)
+    cs[i.name] = i
+    return nothing
+end
+# (the salts and the acids are in the minerals of the liquid, not in the catalogue)
+_catalogue!(fs, hs, cs, i::AbstractIngredient) = nothing
+
+_two_ingredients(name::String) = _fail(() -> "two different ingredients are named " *
+                                             "$(repr(name)): rename one to write the quiver")
+
+function _json_fermentables(fs::Dict{String, Fermentable})
+    a = JSONValue[]
+    for name in sort!(collect(keys(fs)))
+        push!(a, _json_fermentable(fs[name]))
+    end
+    return _jarray(a)
+end
+function _json_hops(hs::Dict{String, Hop})
+    a = JSONValue[]
+    for name in sort!(collect(keys(hs)))
+        push!(a, _json_hop(hs[name]))
+    end
+    return _jarray(a)
+end
+function _json_cultures(cs::Dict{String, Culture})
+    a = JSONValue[]
+    for name in sort!(collect(keys(cs)))
+        push!(a, _json_culture(cs[name]))
+    end
+    return _jarray(a)
+end
+
+# the yield as the fine grind percentage, the color in SRM, the moisture in percent, and the
+# buffering of a grain as an extension of BeerJSON (as `writejson` writes a `Library`)
+function _json_fermentable(f::Fermentable)
+    o = Pair{String, JSONValue}[]
+    push!(o, "name" => _jstring(f.name))
+    push!(o, "type" => _jstring(_KINDS[f.kind]))
+    push!(o, "yield" => _jobject(["fine_grind" => _json_percent(100f.yield)]))
+    push!(o, "color" => _jobject(["unit" => _jstring("SRM"),
+                                  "value" => _jfloat(ustrip(u"SRM", f.color))]))
+    push!(o, "moisture" => _json_percent(100f.moisture))
+    d = f.di_ph
+    d === nothing || push!(o, "di_ph" => _jobject(["unit" => _jstring("pH"),
+                                                   "value" => _jfloat(d)]))
+    b = f.buffering
+    b === nothing || push!(o, "buffering" => _jfloat(b))
+    return _jobject(o)
+end
+
+function _json_hop(h::Hop)
+    o = Pair{String, JSONValue}[]
+    push!(o, "name" => _jstring(h.name))
+    push!(o, "form" => _jstring(get(_FORMS, h.form, "pellet")))
+    push!(o, "alpha_acid" => _json_percent(100h.alpha))
+    return _jobject(o)
+end
+
+function _json_culture(c::Culture)
+    o = Pair{String, JSONValue}[]
+    push!(o, "name" => _jstring(c.name))
+    push!(o, "type" => _jstring(String(c.kind)))
+    push!(o, "form" => _jstring(String(c.form)))
+    a = _json_percent(100c.attenuation)
+    push!(o, "attenuation_range" => _jobject(["minimum" => a, "maximum" => a]))
+    return _jobject(o)
+end
+
+_json_percent(x::Float64) = _jobject(["unit" => _jstring("%"), "value" => _jfloat(x)])
+
+# the values computed by a brew, for the readers of the file (null for an empty stage)
+function _computed_json(res::BrewResult, n::Symbol)
+    c = res[n]
+    iszero(mass(c.liquid)) && return JSON_NULL
+    eq, color = res.models.gravity, res.models.color
+    o = Pair{String, JSONValue}[]
+    push!(o, "volume" => _json_quantity(uconvert(u"L", volume(c; eq))))
+    push!(o, "gravity" => _json_quantity(gravity(c; eq)))
+    push!(o, "original_gravity" => _json_quantity(original_gravity(c; eq)))
+    push!(o, "abv" => _json_quantity(uconvert(u"percent", abv(res.models.abv, c; eq))))
+    push!(o, "ibu" => _json_quantity(ibu(c; eq)))
+    push!(o, "color" => _json_quantity(srm(color, c; eq)))
+    push!(o, "carbonation" => _json_quantity(carbonation(c; eq)))
+    push!(o, "temperature" => _json_quantity(temperature(c)))
+    _mashed(c) && push!(o, "mash_ph" => _jfloat(_quiet_mash_ph(c)))
+    return _jobject(o)
+end
+
+# whether the contents hold grains to mash, whose pH is computed for the readers of the file
+function _mashed(c::Contents)
+    for s in c.solids
+        _on_solid(_is_mash_grain, s) && return true
+    end
+    return false
+end
+_is_mash_grain(s::Addition{Fermentable, KgQ}) = !soluble(s.ingredient)
+_is_mash_grain(s::AbstractSolid) = false
+
+# (the warning of `mash_ph` about a grain with no distilled water pH belongs to whoever
+# brews, not to the file; the WebAssembly build has no logging, and silences it in
+# `_warn`)
+_quiet_mash_ph(c::Contents) =
+    Base.CoreLogging.with_logger(() -> _mash_ph(c), Base.CoreLogging.NullLogger())
+_mash_ph(c::Contents) = mash_ph(c)
+
+# the models of the brew, by their names
+@generated function _models_json(m::NamedTuple)
+    ps = [:($(String(n)) => _jstring($(string(nameof(fieldtype(m, n)))))) for n in fieldnames(m)]
+    return :(_jobject(Pair{String, JSONValue}[$(ps...)]))
+end
+
+# the equipment of the vessels, by name (as strings: the names of symbols are not compared
+# in the WebAssembly build)
+function _equipment_json(q::Quiver)
+    es = Pair{String, Vessel}[]
+    for (name, v) in q.equipment
+        push!(es, String(name) => v)
+    end
+    sort!(es; by = first)
+    o = Pair{String, JSONValue}[]
+    for (name, v) in es
+        push!(o, name => _json_value(v))
+    end
+    return _jobject(o)
+end
+
+# whether the node starts empty, as the stages filled by arrows do: `c ≈ Contents()`, which
+# compares the solids through a dictionary of `Any`
+_starts_empty(c::Contents) = isempty(c.solids) && c.liquid ≈ zero(Liquid)
+
+# the nodes of the quiver, in topological order, with their rank in the order they were
+# added in (which the reader sorts them by)
+function _nodes_json(q::Quiver, res, order::Vector{Symbol})
+    ranks = Dict{Symbol, Int}()
+    for (k, n) in enumerate(sort(order; by = n -> q.rank[n]))
+        ranks[n] = k
+    end
+    ns = Pair{String, JSONValue}[]
     for n in order
         node = q[n]
-        m = Dict{String, Any}("rank" => rank[n])
+        m = Pair{String, JSONValue}[]
+        push!(m, "rank" => _jint(ranks[n]))
         # the stages filled by arrows start empty
-        node.initial ≈ Contents() || (m["initial"] = _tojs(node.initial))
-        node.vessel === nothing || (m["vessel"] = String(node.vessel))
-        isempty(node.view) || (m["view"] = node.view)
-        if res !== nothing && haskey(res.nodes, n)
-            c = _computed(res, n)
-            c === nothing || (m["computed"] = c)
-        end
-        nodes_[String(n)] = Dict{String, Any}("label" => String(n), "metadata" => m)
+        _starts_empty(node.initial) || push!(m, "initial" => _json_value(node.initial))
+        v = node.vessel
+        v === nothing || push!(m, "vessel" => _jstring(String(v)))
+        isempty(node.view) || push!(m, "view" => _json_free_object(node.view))
+        _computed_into!(m, res, n)
+        push!(ns, String(n) => _jobject(["label" => _jstring(String(n)),
+                                         "metadata" => _jobject(m)]))
     end
-    edges = [Dict{String, Any}("source" => String(s), "target" => String(d),
-                               "relation" => string(nameof(typeof(a))),
-                               "metadata" => Dict{String, Any}("arrow" => _tojs(a)))
-             for n in order for (s, d, a) in arrows(q) if s == n]
-    return Dict{String, Any}("graph" => Dict{String, Any}("type" => "brewquiver", "directed" => true,
-        "metadata" => meta, "nodes" => nodes_, "edges" => edges))
+    return _jobject(ns)
+end
+
+_computed_into!(m, ::Nothing, n::Symbol) = nothing
+function _computed_into!(m, res::BrewResult, n::Symbol)
+    haskey(res.nodes, n) || return nothing
+    c = _computed_json(res, n)
+    _is_null(c) || push!(m, "computed" => c)
+    return nothing
+end
+
+function _edges_json(q::Quiver, order::Vector{Symbol})
+    edges = JSONValue[]
+    for n in order, (s, d, a) in arrows(q)
+        s == n || continue
+        e = Pair{String, JSONValue}[]
+        push!(e, "source" => _jstring(String(s)))
+        push!(e, "target" => _jstring(String(d)))
+        push!(e, "relation" => _jstring(_on_arrow(_type_name, a)::String))
+        push!(e, "metadata" => _jobject(["arrow" => _on_arrow(_json_value, a)::JSONValue]))
+        push!(edges, _jobject(e))
+    end
+    return _jarray(edges)
+end
+
+function _document_json(q::Quiver, res)
+    order = nodes(q)
+    meta = Pair{String, JSONValue}[]
+    push!(meta, "format" => _jstring("BrewQuiver"))
+    push!(meta, "format_version" => _jint(FORMAT_VERSION))
+    push!(meta, "brewquiver_version" => _jstring(_VERSION_WRITTEN))
+    push!(meta, "ingredients" => _ingredients_json(q))
+    push!(meta, "equipment" => _equipment_json(q))
+    _models_into!(meta, res)
+    graph = Pair{String, JSONValue}[]
+    push!(graph, "type" => _jstring("brewquiver"))
+    push!(graph, "directed" => _jbool(true))
+    push!(graph, "metadata" => _jobject(meta))
+    push!(graph, "nodes" => _nodes_json(q, res, order))
+    push!(graph, "edges" => _edges_json(q, order))
+    return _jobject(["graph" => _jobject(graph)])
+end
+_models_into!(meta, ::Nothing) = nothing
+function _models_into!(meta, res::BrewResult)
+    o = Pair{String, JSONValue}[]
+    push!(o, "models" => _models_json(res.models))
+    push!(o, "brewquiver_version" => _jstring(_VERSION_WRITTEN))
+    push!(meta, "computed" => _jobject(o))
+    return nothing
 end
 
 """
@@ -482,8 +793,10 @@ writejson("bitter.quiver.json", q; results = brew(q))
 q = readjson(Quiver, "bitter.quiver.json")
 ```
 """
-function BJ.writejson(io::IO, q::Quiver; results::Union{Nothing, BrewResult} = nothing)
-    JSON.json(io, _document(q, results); pretty = true)
+function BJ.writejson(io::IO, q::Quiver; results = nothing)
+    results === nothing || results isa BrewResult || throw(ArgumentError(
+        "the `results` of `writejson` are the `BrewResult` of the quiver, or nothing"))
+    write(io, json_text(_document_json(q, results)))
     return nothing
 end
 function BJ.writejson(path::AbstractString, q::Quiver; kwargs...)
