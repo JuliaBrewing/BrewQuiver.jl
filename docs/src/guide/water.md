@@ -34,6 +34,9 @@ their ions go to the liquid, and an acid takes alkalinity. The salts and acids a
 BrewingFormulas (`Gypsum`, `CalciumChloride`, `EpsomSalt`, `MagnesiumChloride`,
 `TableSalt`, `BakingSoda`, `Chalk`, `SlakedLime`, `LacticAcid`, `PhosphoricAcid`).
 
+Because such a lot dissolves, its amount is a mass, or a volume for an acid, and never a
+count: `Salt(Gypsum()) => 4` is refused, where `Salt(Gypsum()) => 4u"g"` is the lot.
+
 ```@example water
 q = single_batch()
 q[:strike_water] = water(16u"L"; temperature = 75u"°C", profile = tap)

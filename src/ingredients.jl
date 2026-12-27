@@ -110,12 +110,16 @@ struct Salt{S <: AbstractSalt} <: AbstractIngredient
     name::String
     salt::S
 end
-const _SALT_NAMES = Dict(Gypsum => "Gypsum", CalciumChloride => "Calcium chloride",
-    EpsomSalt => "Epsom salt", MagnesiumChloride => "Magnesium chloride",
-    TableSalt => "Table salt", BakingSoda => "Baking soda", Chalk => "Chalk",
-    SlakedLime => "Slaked lime")
-Salt(s::AbstractSalt; name::AbstractString = get(_SALT_NAMES, typeof(s), string(nameof(typeof(s))))) =
-    Salt(String(name), s)
+# the name of each salt of BrewingFormulas, by its type, so that it is resolved when the code
+# is compiled (a lookup by the type of a value at run time is not in the WebAssembly build)
+for (S, salt_name) in (Gypsum => "Gypsum", CalciumChloride => "Calcium chloride",
+                       EpsomSalt => "Epsom salt", MagnesiumChloride => "Magnesium chloride",
+                       TableSalt => "Table salt", BakingSoda => "Baking soda",
+                       Chalk => "Chalk", SlakedLime => "Slaked lime")
+    @eval _salt_name(::$S) = $salt_name
+end
+_salt_name(s::AbstractSalt) = string(nameof(typeof(s)))      # another salt (natively)
+Salt(s::AbstractSalt; name::AbstractString = _salt_name(s)) = Salt(String(name), s)
 
 """
     Acid(acid::AbstractAcid; name)

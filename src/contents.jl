@@ -172,6 +172,10 @@ common temperature ([`temperature`](@ref)). Without a liquid, solids are at
 
 The derived quantities of the liquid (`volume`, `gravity`, `abv`, `ibu`, `srm`, ...) are
 also available for the contents. See also [`total_mass`](@ref) and [`grist`](@ref).
+
+A lot of a brewing salt or of an acid is held dissolved, its ions in the
+[`Minerals`](@ref) of the liquid and not among the solids, so its amount is a mass, or a
+volume for an acid, and never a count.
 """
 struct Contents
     liquid::Liquid
@@ -214,6 +218,12 @@ function Contents(p::Pair{<:Acid, <:Union{Unitful.Mass, Unitful.Volume}})
     return Contents(Liquid(; water = (1 - a.strength) * m,
         minerals = Minerals(; alkalinity = -meq * _EQ_CACO3 * u"mg", other = a.strength * m)))
 end
+# an agent that dissolves takes no count: it would be a solid that weighs nothing, gives no
+# ions and never dissolves
+Contents(p::Pair{<:Salt}) = throw(ArgumentError("a lot of $(p.first.name) is a mass, " *
+    "e.g. 4 g: it dissolves in the water, so a count is not an amount for it"))
+Contents(p::Pair{<:Acid}) = throw(ArgumentError("a lot of $(p.first.name) is a mass or a " *
+    "volume, e.g. 2 mL: it dissolves in the water, so a count is not an amount for it"))
 Contents(c::Contents) = c
 
 """
