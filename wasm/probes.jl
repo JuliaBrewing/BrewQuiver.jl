@@ -95,6 +95,28 @@ end
 # the estimated pH of the mash of the single batch, with `pale_kg` of pale malt
 p8(pale_kg::Float64) = mash_ph(brew(build_quiver(pale_kg))[:mash])
 
+# the single batch with its water treated: a lot of gypsum and one of lactic acid, in the
+# mash (a lot of a salt or of an acid holds its ions dissolved, so the node is water)
+function build_water_quiver(gypsum_g::Float64)
+    q = build_quiver(4.5)
+    add!(q, :gypsum, Salt(Gypsum()) => gypsum_g * u"g")
+    add!(q, :lactic, Acid(LacticAcid()) => 2u"mL")
+    connect!(q, [:gypsum, :lactic] => :mash)
+    return q
+end
+
+# the estimated pH of that mash, with `gypsum_g` grams of gypsum
+p11(gypsum_g::Float64) = mash_ph(brew(build_water_quiver(gypsum_g))[:mash])
+
+# the sulfate of that mash, in mg/L, after writing the quiver to the text of its file and
+# reading it back
+function p12(gypsum_g::Float64)
+    io = IOBuffer()
+    writejson(io, build_water_quiver(gypsum_g))
+    q = readjson(Quiver, IOBuffer(String(take!(io))))
+    return ustrip(u"mg/L", profile(brew(q)[:mash]).sulfate)
+end
+
 # a digest of `s`, as a probe returns a number: its FNV-1a hash, in the 52 bits of the
 # significand of a Float64, so that the comparison with native is exact
 function digest(s::String)
@@ -250,4 +272,6 @@ const PROBES = [
      args = (sprint(io -> writejson(io, build_quiver(4.5))),), gap = false),
     (name = "p10", f = p10, js = p10_js, types = (String,),
      args = (sprint(io -> writejson(io, build_quiver(4.5))),), gap = false),
+    (name = "p11", f = p11, js = nothing, types = (Float64,), args = (4.0,), gap = false),
+    (name = "p12", f = p12, js = nothing, types = (Float64,), args = (4.0,), gap = false),
 ]

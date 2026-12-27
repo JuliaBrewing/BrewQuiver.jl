@@ -1091,6 +1091,12 @@ end
     @test liquid(lactic).minerals.alkalinity ≈ -acid_milliequivalents(LacticAcid(), 2u"mL") * 50.043u"mg" rtol = 1e-4
     @test residual_alkalinity(Contents(w) + lactic) < residual_alkalinity(w)
     @test Salt(Gypsum()).name == "Gypsum" && Acid(LacticAcid()).name == "Lactic acid 88.0%"
+    # the name of each salt comes from its type (the eight of BrewingFormulas)
+    @test [Salt(x).name for x in (Gypsum(), CalciumChloride(), EpsomSalt(), MagnesiumChloride(),
+                                  TableSalt(), BakingSoda(), Chalk(), SlakedLime())] ==
+          ["Gypsum", "Calcium chloride", "Epsom salt", "Magnesium chloride", "Table salt",
+           "Baking soda", "Chalk", "Slaked lime"]
+    @test Salt(Gypsum(); name = "CaSO₄").name == "CaSO₄"
     @test sprint(show, gypsum) == "Contents(1.2 g Ca, 2.8 g SO₄)"
 
     # the minerals go with the liquid: drained, concentrated by the boil, conserved

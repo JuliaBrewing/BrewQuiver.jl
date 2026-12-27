@@ -31,6 +31,10 @@ What that asks of the code:
   comprehensions whose element type is not inferred on the compiled path; build vectors
   and dictionaries with their element types (`out = Tuple{Symbol, Int, AbstractArrow}[]`
   and `push!`).
+- **No lookup by the type of a value at run time.** A table keyed by types
+  (`Dict{DataType, String}`) cannot be read in the WebAssembly build, which cannot decide a
+  type test at run time: a value per type is a method per type, written in a loop over the
+  table (`_salt_name` in `src/ingredients.jl`, the name of each brewing salt).
 - **Concrete return types.** Prefer functions that return one concrete type and dispatch at
   the leaves: a function returning a union of many types is widened by inference to the
   abstract type.
@@ -59,6 +63,11 @@ They are in `src/closed.jl`, one function per abstract type:
 | `_on_solid(f, s)` | `AbstractSolid` | `Addition{I, A}` for `Fermentable`, `Hop`, `Culture` by mass and by count, `Residue`, `HopMatter`, `YeastCake` |
 | `_on_ingredient(f, i)` | `AbstractIngredient` | `Fermentable`, `Hop`, `Culture`, `Salt{S}` for the eight salts, `Acid{A}` for the two acids |
 | `_on_timing(f, t)` | `Union{Nothing, AbstractTiming}` | `nothing`, `Remaining`, `At` |
+
+A lot of a brewing salt or of an acid is not among the solids: `Contents(Salt(Gypsum()) =>
+4u"g")` dissolves it, holding its ions in the `Minerals` of the liquid (and an acid's
+milliequivalents in its alkalinity), so the node is water, and it is `_on_ingredient` that
+such a lot goes through, where an interface holds the ingredient and the amount apart.
 
 `src/solve.jl` has three more, for the solver:
 
