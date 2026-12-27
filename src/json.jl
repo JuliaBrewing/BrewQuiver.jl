@@ -301,3 +301,142 @@ function _parse_string(b, i::Int)
         end
     end
 end
+
+# Building
+
+const _NO_ARRAY = JSONValue[]
+const _NO_OBJECT = Pair{String, JSONValue}[]
+
+_jbool(x::Bool) = JSONValue(_BOOL, x, 0, 0.0, "", _NO_ARRAY, _NO_OBJECT)
+_jint(x::Int64) = JSONValue(_INT, false, x, 0.0, "", _NO_ARRAY, _NO_OBJECT)
+_jfloat(x::Float64) = JSONValue(_FLOAT, false, 0, x, "", _NO_ARRAY, _NO_OBJECT)
+_jstring(x::String) = JSONValue(_STRING, false, 0, 0.0, x, _NO_ARRAY, _NO_OBJECT)
+_jarray(a::Vector{JSONValue}) = JSONValue(_ARRAY, false, 0, 0.0, "", a, _NO_OBJECT)
+_jobject(o::Vector{Pair{String, JSONValue}}) = JSONValue(_OBJECT, false, 0, 0.0, "", _NO_ARRAY, o)
+
+# Writing
+
+#     json_text(v::JSONValue) -> String
+#
+# The JSON text of `v`, indented by two spaces, with the entries of the objects in their
+# order. The numbers are written in the shortest form that reads back as the same `Float64`
+# (as `parse_json` reads them), the integers without a decimal point.
+function json_text(v::JSONValue)
+    out = UInt8[]
+    _write_value!(out, v, 0)
+    return String(out)
+end
+
+function _write_value!(out::Vector{UInt8}, v::JSONValue, indent::Int)
+    if v.kind == _NULL
+        _write_bytes!(out, "null")
+    elseif v.kind == _BOOL
+        _write_bytes!(out, v.bool ? "true" : "false")
+    elseif v.kind == _INT
+        _write_int!(out, v.int)
+    elseif v.kind == _FLOAT
+        _write_float!(out, v.float)
+    elseif v.kind == _STRING
+        _write_string!(out, v.string)
+    elseif v.kind == _ARRAY
+        if isempty(v.array)
+            _write_bytes!(out, "[]")
+        else
+            _write_bytes!(out, "[\n")
+            first = true
+            for x in v.array
+                first || _write_bytes!(out, ",\n")
+                first = false
+                _write_indent!(out, indent + 1)
+                _write_value!(out, x, indent + 1)
+            end
+            push!(out, 0x0a)
+            _write_indent!(out, indent)
+            push!(out, UInt8(']'))
+        end
+    elseif isempty(v.object)
+        _write_bytes!(out, "{}")
+    else
+        _write_bytes!(out, "{\n")
+        first = true
+        for (k, x) in v.object
+            first || _write_bytes!(out, ",\n")
+            first = false
+            _write_indent!(out, indent + 1)
+            _write_string!(out, k)
+            _write_bytes!(out, ": ")
+            _write_value!(out, x, indent + 1)
+        end
+        push!(out, 0x0a)
+        _write_indent!(out, indent)
+        push!(out, UInt8('}'))
+    end
+    return out
+end
+
+function _write_bytes!(out::Vector{UInt8}, s::String)
+    for c in codeunits(s)
+        push!(out, c)
+    end
+    return out
+end
+
+function _write_indent!(out::Vector{UInt8}, indent::Int)
+    for _ in 1:(2indent)
+        push!(out, 0x20)
+    end
+    return out
+end
+
+function _write_int!(out::Vector{UInt8}, n::Int64)
+    n < 0 && push!(out, UInt8('-'))
+    u = n % UInt64
+    return _write_digits!(out, n < 0 ? -u : u)
+end
+function _write_digits!(out::Vector{UInt8}, u::UInt64)
+    u ≥ 10 && _write_digits!(out, u ÷ 10)
+    push!(out, UInt8('0') + (u % 10) % UInt8)
+    return out
+end
+
+# the shortest form that reads back as the same number (Ryū, as `print` writes a Float64);
+# JSON has no infinities nor NaN
+function _write_float!(out::Vector{UInt8}, x::Float64)
+    isfinite(x) || _fail(() -> "the number $x cannot be written to a file of quivers")
+    n = length(out)
+    resize!(out, n + 32)
+    pos = Base.Ryu.writeshortest(out, n + 1, x)
+    resize!(out, pos - 1)
+    return out
+end
+
+const _HEX = codeunits("0123456789abcdef")
+
+# the escapes of JSON: the quote, the backslash and the control characters (the text of the
+# other characters is written as it is, in UTF-8)
+function _write_string!(out::Vector{UInt8}, s::String)
+    push!(out, UInt8('"'))
+    for c in codeunits(s)
+        if c == UInt8('"') || c == UInt8('\\')
+            push!(out, UInt8('\\'), c)
+        elseif c == 0x08
+            _write_bytes!(out, "\\b")
+        elseif c == 0x0c
+            _write_bytes!(out, "\\f")
+        elseif c == 0x0a
+            _write_bytes!(out, "\\n")
+        elseif c == 0x0d
+            _write_bytes!(out, "\\r")
+        elseif c == 0x09
+            _write_bytes!(out, "\\t")
+        elseif c < 0x20
+            _write_bytes!(out, "\\u00")
+            push!(out, _HEX[(c >> 4) + 1], _HEX[(c & 0x0f) + 1])
+        else
+            push!(out, c)
+        end
+    end
+    push!(out, UInt8('"'))
+    return out
+end
+

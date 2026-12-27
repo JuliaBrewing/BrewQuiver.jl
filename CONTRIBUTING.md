@@ -11,7 +11,8 @@
 ## WebAssembly
 
 The brewing path of BrewQuiver (building a quiver, `brew`, `rebrew!`, `timeline`, `solve!`,
-and reading a file of quivers with `readjson`) compiles to WebAssembly with
+and reading and writing a file of quivers with `readjson` and `writejson`) compiles to
+WebAssembly with
 [WasmTarget.jl](https://github.com/GroupTherapyOrg/WasmTarget.jl), so that a web version can
 run the engine in the browser. The probes in `wasm/` (see `wasm/README.md`) compile entry
 points of that path, run them in Node and compare them with native Julia. CI runs them, and
@@ -81,6 +82,15 @@ the objects: `_read_struct` for `AbstractArrow`, `AbstractTiming` and `AbstractS
 `_read_prime` for the priming sugars. Their fallback, `_read_registered`, reads the types
 registered with `register_json_type` dynamically, natively.
 
+The writer builds a `JSONValue` (`src/json.jl`), the type the reader parses into, which
+`json_text` writes as text. `_json_struct`, generated for each type, reads its fields one by
+one, each with its own type, and sends those of an abstract type to `_json_arrow`,
+`_json_solid` and `_json_timing`, which are the closed sets again; `_json_writer` chooses
+between them when the method is generated. Its fallback, for the types registered by users,
+is `_tojs`, which builds a tree of `Any` natively. The free data of a node view, whose types
+are known only at run time, goes through `@_json_free`, a chain of `isa` written where the
+value is read.
+
 ### Adding a type
 
 A new arrow (or transformation, solid, ingredient, timing) of BrewQuiver is added:
@@ -88,8 +98,9 @@ A new arrow (or transformation, solid, ingredient, timing) of BrewQuiver is adde
 1. to its chain in `src/closed.jl` (`_on_arrow` or `_on_transformation`, `_on_solid`,
    `_on_ingredient`, `_on_timing`), with each instance of a parametric type;
 2. for an arrow, timing or solid: to the reader in `src/files.jl` (its branch in
-   `_read_struct`, or in `_read_prime` for a priming sugar), and to the types registered for
-   writing (`for T in (Transfer, ...) register_json_type(T)` in the same file);
+   `_read_struct`, or in `_read_prime` for a priming sugar), and to the types written field
+   by field (`for T in (Transfer, ...)` in the same file, which registers the type and gives
+   it a `_json_value`);
 3. for an ingredient written to files (fermentables, hops, cultures): to
    `_read_ingredients` and its record reader in `src/files.jl`;
 4. to the probes: a quiver in `wasm/probes.jl` that uses it (in `build_quiver` or a new

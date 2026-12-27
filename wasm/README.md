@@ -18,7 +18,7 @@ the probes marked `gap = true`, known not to compile yet. CI runs them
 code compilable.
 
 The probes with a `String` argument are compiled through an entry taking a JavaScript
-string (`p3_js`, `p7_js`), converted with `WasmTarget.from_js_string`. The Node runner (`run.mjs`)
+string (`p3_js`, `p7_js`, `p9_js`, `p10_js`), converted with `WasmTarget.from_js_string`. The Node runner (`run.mjs`)
 gives the module the host functions of WasmTarget's runtime that it may import (a stack
 trace and the console for errors, and Dart's helper to make JavaScript strings of the
 module's strings).
@@ -39,3 +39,5 @@ as one module and runs a sequence of calls in Node and natively, comparing every
 | `p6(og)` | the mass of pale malt that `solve!` finds for an original gravity |
 | `p7(measure, value, unit)` | the same, for a target given by names, as a graphical application gives it: `("gravity", 12.5, "plato")` |
 | `p8(pale_kg)` | the estimated pH of the mash (`mash_ph`) of the single batch |
+| `p9(json)` | a digest of the file of quivers written for the quiver of `json`, read and written again as a graphical application saves what it opened |
+| `p10(json)` | the original gravity of `:chilled` of the quiver of the file written with the values of the brew, read back |
