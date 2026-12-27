@@ -1097,6 +1097,12 @@ end
           ["Gypsum", "Calcium chloride", "Epsom salt", "Magnesium chloride", "Table salt",
            "Baking soda", "Chalk", "Slaked lime"]
     @test Salt(Gypsum(); name = "CaSO₄").name == "CaSO₄"
+    # dissolving, such a lot takes a mass (a volume too, for an acid), and never a count
+    @test_throws ArgumentError Contents(Salt(Gypsum()) => 4)
+    @test_throws ArgumentError Contents(Salt(Gypsum()) => 4u"L")
+    @test_throws ArgumentError Contents(Acid(LacticAcid()) => 2)
+    @test_throws ArgumentError add!(Quiver(), :gypsum, Salt(Chalk()) => 2)
+    @test total_mass(Contents(Acid(PhosphoricAcid()) => 3u"g")) ≈ 3u"g"
     @test sprint(show, gypsum) == "Contents(1.2 g Ca, 2.8 g SO₄)"
 
     # the minerals go with the liquid: drained, concentrated by the boil, conserved

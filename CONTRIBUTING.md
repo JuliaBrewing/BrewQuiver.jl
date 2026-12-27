@@ -67,7 +67,9 @@ They are in `src/closed.jl`, one function per abstract type:
 A lot of a brewing salt or of an acid is not among the solids: `Contents(Salt(Gypsum()) =>
 4u"g")` dissolves it, holding its ions in the `Minerals` of the liquid (and an acid's
 milliequivalents in its alkalinity), so the node is water, and it is `_on_ingredient` that
-such a lot goes through, where an interface holds the ingredient and the amount apart.
+such a lot goes through, where an interface holds the ingredient and the amount apart. An
+amount that is not a mass, or a volume for an acid, is refused, so no addition of a salt or
+of an acid can reach the solids and `_on_solid` needs no branch for one.
 
 `src/solve.jl` has three more, for the solver:
 
