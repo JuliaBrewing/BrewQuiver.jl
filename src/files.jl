@@ -689,11 +689,11 @@ _mash_ph(c::Contents) = mash_ph(c)
 # `Models` hold the models behind their abstract types)
 function _models_json(m::Models)
     o = Pair{String, JSONValue}[]
-    push!(o, "gravity" => _jstring(_on_gravity(_model_name, m.gravity)))
-    push!(o, "bitterness" => _jstring(_on_bitterness(_model_name, m.bitterness)))
-    push!(o, "color" => _jstring(_on_color(_model_name, m.color)))
-    push!(o, "abv" => _jstring(_on_abv(_model_name, m.abv)))
-    push!(o, "refractometer" => _jstring(_on_refractometer(_model_name, m.refractometer)))
+    push!(o, "gravity" => _jstring(_on_gravity(model_name, m.gravity)))
+    push!(o, "bitterness" => _jstring(_on_bitterness(model_name, m.bitterness)))
+    push!(o, "color" => _jstring(_on_color(model_name, m.color)))
+    push!(o, "abv" => _jstring(_on_abv(model_name, m.abv)))
+    push!(o, "refractometer" => _jstring(_on_refractometer(model_name, m.refractometer)))
     return _jobject(o)
 end
 

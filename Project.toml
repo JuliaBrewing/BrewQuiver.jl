@@ -25,7 +25,7 @@ BrewingFormulas = {rev = "main", url = "https://github.com/JuliaBrewing/BrewingF
 UnitfulBrewing = {rev = "main", url = "https://github.com/JuliaBrewing/UnitfulBrewing.jl"}
 
 [compat]
-BeerJSON = "0.0.2"
+BeerJSON = "0.0.3"
 BrewingFormulas = "0.2"
 Graphs = "1.15.0"
 JSON = "1"

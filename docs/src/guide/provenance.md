@@ -35,6 +35,8 @@ which is how a quiver turns into one recipe per beer.
 BeerJSON recipes are linear, so a quiver is exported as **one recipe per product**,
 holding the shares of its lots: [`recipe`](@ref)`(res, q, product)`, [`recipes`](@ref)`(res,
 q)` for all the products, and `writejson(path, res, q)` for a BeerJSON document.
+[`tojson`](@ref)`(res, q)` gives the text of that document instead of writing it, for an
+interface that saves the file itself.
 
 ```@example prov
 r = recipe(res, q, :bottles; name = "Bitter", author = "BrewQuiver")
@@ -44,6 +46,10 @@ r = recipe(res, q, :bottles; name = "Bitter", author = "BrewQuiver")
 ```@example prov
 path = writejson(tempname() * ".json", res, q; author = "BrewQuiver")
 length(readjson(BeerJSONParser, path).beerjson.recipes)
+```
+
+```@example prov
+first(split(tojson(res, q; author = "BrewQuiver"), "\n"), 3)
 ```
 
 The recipe has the mash steps, the boil (with its hop stand), the fermentation steps, the

@@ -182,6 +182,7 @@ recipes
 
 ```@docs
 writejson
+tojson
 readjson
 register_json_type
 write_beerjson
