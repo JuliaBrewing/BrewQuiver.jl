@@ -159,7 +159,8 @@ function _in_goal_generic(v, goal, models, node)
     u = unit(goal)
     dimension(v) == dimension(goal) && return uconvert(u, v)
     e = _equivalence(dimension(v), dimension(goal))
-    return uconvert(u, v, e isa Union{Expr, Nothing} ? models.gravity : e)
+    e isa Union{Expr, Nothing} || return uconvert(u, v, e)
+    return _on_gravity(x -> uconvert(u, v, x), models.gravity)
 end
 
 # the equivalence between two dimensions of a measure and of its goal (an expression of the

@@ -81,6 +81,60 @@ end
     return _on_other(f, i)
 end
 
+#     GravityModel
+#
+# the equivalences between sugar content and specific gravity of BrewingFormulas, which have
+# no abstract supertype of their own.
+const GravityModel = Union{SugarGravityQuad, SugarGravity}
+
+#     _on_gravity(f, eq::GravityModel)
+#
+# `f(eq)`, resolved over the equivalences between sugar content and specific gravity.
+@inline function _on_gravity(f, eq::GravityModel)
+    eq isa SugarGravityQuad && return f(eq)
+    eq isa SugarGravity && return f(eq)
+    return _on_other(f, eq)
+end
+
+#     _on_bitterness(f, m::BitternessModel)
+#
+# `f(m)`, resolved over the models of bitterness of BrewingFormulas.
+@inline function _on_bitterness(f, m::BitternessModel)
+    m isa Tinseth && return f(m)
+    m isa Rager && return f(m)
+    return _on_other(f, m)
+end
+
+#     _on_color(f, m::ColorModel)
+#
+# `f(m)`, resolved over the models of colour of BrewingFormulas.
+@inline function _on_color(f, m::ColorModel)
+    m isa Morey && return f(m)
+    m isa Daniels && return f(m)
+    m isa Mosher && return f(m)
+    m isa DrueyDaniels && return f(m)
+    m isa DrueyNoonan && return f(m)
+    return _on_other(f, m)
+end
+
+#     _on_abv(f, m::ABVModel)
+#
+# `f(m)`, resolved over the models of alcohol by volume of BrewingFormulas.
+@inline function _on_abv(f, m::ABVModel)
+    m isa Balling && return f(m)
+    m isa SimpleABV && return f(m)
+    return _on_other(f, m)
+end
+
+#     _on_refractometer(f, m::RefractometerModel)
+#
+# `f(m)`, resolved over the models of refractometer readings of BrewingFormulas.
+@inline function _on_refractometer(f, m::RefractometerModel)
+    m isa TerrillCubic && return f(m)
+    m isa TerrillLinear && return f(m)
+    return _on_other(f, m)
+end
+
 #     _on_timing(f, t::Union{Nothing, AbstractTiming})
 #
 # `f(t)`, resolved over the timings of BrewQuiver (and `nothing`).

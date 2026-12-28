@@ -85,7 +85,7 @@ export Vessel, equip!, unequip!, equipment, overfilled
 export predecessors, successors, descendants, nodeview
 
 # brewing
-export brew, rebrew!, BrewResult, NodeResult, ArrowResult, leftover, leftovers, released
+export brew, rebrew!, BrewResult, Models, GravityModel, NodeResult, ArrowResult, leftover, leftovers, released
 export products, rest_temperatures
 
 # BeerJSON

@@ -58,7 +58,8 @@ the API reference.
   what the arrows release (evaporated water, CO₂) every mass is conserved over the whole
   quiver. `rebrew!(res, q, label)` recomputes only what is downstream of a change.
 - **Models** (hop utilization, color, ABV, gravity conversion) come from BrewingFormulas and
-  are chosen per brew: `brew(q; models = (bitterness = Rager(),))`.
+  are chosen per brew: `brew(q; models = (bitterness = Rager(),))`, and a brew with any of
+  them is the same code, so the choice is there in the browser too.
 
 ## BeerJSON recipes
 

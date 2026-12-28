@@ -126,6 +126,7 @@ overfilled
 ```@docs
 brew
 rebrew!
+Models
 BrewResult
 NodeResult
 ArrowResult
