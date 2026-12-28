@@ -35,14 +35,7 @@ julia --project=wasm wasm/run.jl            # all the probes, or name some: p2 s
 Compiling a probe takes minutes, so run only the probes a change touches while working, and
 let CI run them all.
 
-## Versions and releases
-
-After a release (a tag `v0.0.x`), the first change to the package bumps the version: its
-pull request sets `version = "0.0.(x+1)"` in `Project.toml`. Later changes, fixes included,
-keep that version until the maintainer tags it. Never bump otherwise, and never move to
-`0.1.0`: that is the maintainer's decision. Don't add `.wasm` files or other build output to
-the repository.
-
 ## Changes
 
-Work on a branch and open a pull request against `main`; the maintainer merges it.
+Work on a branch and open a pull request against `main`; the maintainer merges it. Don't add
+`.wasm` files or other build output to the repository.
