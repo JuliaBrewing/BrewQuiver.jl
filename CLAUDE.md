@@ -37,9 +37,11 @@ let CI run them all.
 
 ## Versions and releases
 
-The version in `Project.toml` changes only when the maintainer releases one; a change, a
-fix included, keeps it as it is. Don't add `.wasm` files or other build output to the
-repository.
+After a release (a tag `v0.0.x`), the first change to the package bumps the version: its
+pull request sets `version = "0.0.(x+1)"` in `Project.toml`. Later changes, fixes included,
+keep that version until the maintainer tags it. Never bump otherwise, and never move to
+`0.1.0`: that is the maintainer's decision. Don't add `.wasm` files or other build output to
+the repository.
 
 ## Changes
 
