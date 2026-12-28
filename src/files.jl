@@ -647,17 +647,21 @@ end
 _json_percent(x::Float64) = _jobject(["unit" => _jstring("%"), "value" => _jfloat(x)])
 
 # the values computed by a brew, for the readers of the file (null for an empty stage)
-function _computed_json(res::BrewResult, n::Symbol)
+_computed_json(res::BrewResult, n::Symbol) =
+    _on_gravity(e -> _computed_json(res, n, e), res.models.gravity)
+
+function _computed_json(res::BrewResult, n::Symbol, eq)
     c = res[n]
     iszero(mass(c.liquid)) && return JSON_NULL
-    eq, color = res.models.gravity, res.models.color
+    color = res.models.color
     o = Pair{String, JSONValue}[]
     push!(o, "volume" => _json_quantity(uconvert(u"L", volume(c; eq))))
     push!(o, "gravity" => _json_quantity(gravity(c; eq)))
     push!(o, "original_gravity" => _json_quantity(original_gravity(c; eq)))
-    push!(o, "abv" => _json_quantity(uconvert(u"percent", abv(res.models.abv, c; eq))))
+    push!(o, "abv" => _json_quantity(uconvert(u"percent",
+                                              _on_abv(m -> abv(m, c; eq), res.models.abv))))
     push!(o, "ibu" => _json_quantity(ibu(c; eq)))
-    push!(o, "color" => _json_quantity(srm(color, c; eq)))
+    push!(o, "color" => _json_quantity(_on_color(m -> srm(m, c; eq), color)))
     push!(o, "carbonation" => _json_quantity(carbonation(c; eq)))
     push!(o, "temperature" => _json_quantity(temperature(c)))
     _mashed(c) && push!(o, "mash_ph" => _jfloat(_quiet_mash_ph(c)))
@@ -681,10 +685,16 @@ _quiet_mash_ph(c::Contents) =
     Base.CoreLogging.with_logger(() -> _mash_ph(c), Base.CoreLogging.NullLogger())
 _mash_ph(c::Contents) = mash_ph(c)
 
-# the models of the brew, by their names
-@generated function _models_json(m::NamedTuple)
-    ps = [:($(String(n)) => _jstring($(string(nameof(fieldtype(m, n)))))) for n in fieldnames(m)]
-    return :(_jobject(Pair{String, JSONValue}[$(ps...)]))
+# the models of the brew, by their names (each read through its closed set: the fields of a
+# `Models` hold the models behind their abstract types)
+function _models_json(m::Models)
+    o = Pair{String, JSONValue}[]
+    push!(o, "gravity" => _jstring(_on_gravity(_model_name, m.gravity)))
+    push!(o, "bitterness" => _jstring(_on_bitterness(_model_name, m.bitterness)))
+    push!(o, "color" => _jstring(_on_color(_model_name, m.color)))
+    push!(o, "abv" => _jstring(_on_abv(_model_name, m.abv)))
+    push!(o, "refractometer" => _jstring(_on_refractometer(_model_name, m.refractometer)))
+    return _jobject(o)
 end
 
 # the equipment of the vessels, by name (as strings: the names of symbols are not compared

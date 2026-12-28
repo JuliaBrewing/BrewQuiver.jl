@@ -265,8 +265,12 @@ function _boil_times_of(timing, b::Boil)
     return boil, max(zero(b.stand), b.stand - late)
 end
 
-function transform(b::Boil, c::Contents, models)
-    eq = models.gravity
+transform(b::Boil, c::Contents, models) =
+    _on_gravity(e -> _on_bitterness(bm -> _boil(b, c, bm, e), models.bitterness), models.gravity)
+
+# the boil, with the equivalence between sugar content and specific gravity resolved: `eq` is
+# one model here, and so are the quantities it is passed in
+function _boil(b::Boil, c::Contents, bitterness::BitternessModel, eq)
     c = _dissolve_soluble(c)
     before = c.liquid
     rate = something(b.evaporation, DEFAULT_EVAPORATION)
@@ -282,7 +286,7 @@ function transform(b::Boil, c::Contents, models)
         if s isa Addition{Hop, KgQ}
             h = s.ingredient
             boil, stand = _boil_times(s.timing, b)
-            iso = isomerized_alpha_acids(models.bitterness, s.amount, h.alpha, gavg,
+            iso = isomerized_alpha_acids(bitterness, s.amount, h.alpha, gavg,
                                          boil + f * stand; factor = hop_form_factor(h), eq)
             isoalpha += iso
             push!(rest, HopMatter(s.amount - uconvert(u"kg", iso)))
@@ -335,8 +339,11 @@ Ferment(; temperature = 20u"°C", time = 14u"d", attenuation = nothing) =
 # References: J. De Clerck, A Textbook of Brewing, Chapman & Hall, 1958, after C. J. N.
 # Balling; J. Šavel et al., "Interpolation formulas for Balling's alcohol factors", Kvasny
 # prumysl 66 (2020) 239–244, doi:10.18832/kp2019.66.239.
-function transform(f::Ferment, c::Contents, models)
-    eq = models.gravity
+transform(f::Ferment, c::Contents, models) =
+    _on_gravity(e -> _ferment(f, c, e), models.gravity)
+
+# the fermentation, with the equivalence resolved (see `_boil`)
+function _ferment(f::Ferment, c::Contents, eq)
     c = _dissolve_soluble(c)
     cultures = Culture[]
     for s in c.solids
@@ -441,9 +448,10 @@ Carbonate(level::Unitful.Quantity; time = 2u"d") =
 
 function transform(k::Carbonate, c::Contents, models)
     l = c.liquid
-    target = uconvert(u"g", _co2_density(k.carbonation) * volume(l; eq = models.gravity))
+    target = _on_gravity(e -> uconvert(u"g", _co2_density(k.carbonation) * volume(l; eq = e)),
+                         models.gravity)
     added = max(0.0u"g", target - l.co2)
-    l = Liquid(l.water, l.extract, l.alcohol, l.isoalpha, l.color, l.co2 + added, l.heat,
-               l.minerals)
-    return Contents(l, c.solids, c.solids_heat), _released(0.0u"kg", -added)
+    carbonated = Liquid(l.water, l.extract, l.alcohol, l.isoalpha, l.color, l.co2 + added,
+                        l.heat, l.minerals)
+    return Contents(carbonated, c.solids, c.solids_heat), _released(0.0u"kg", -added)
 end

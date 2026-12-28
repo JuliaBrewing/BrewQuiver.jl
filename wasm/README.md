@@ -43,3 +43,4 @@ as one module and runs a sequence of calls in Node and natively, comparing every
 | `p10(json)` | the original gravity of `:chilled` of the quiver of the file written with the values of the brew, read back |
 | `p11(gypsum_g)` | the estimated pH of the mash of the single batch with its water treated: a lot of gypsum and one of lactic acid |
 | `p12(gypsum_g)` | the sulfate of that mash, in mg/L, after writing the quiver to the text of its file and reading it back |
+| `p13(pale_kg)` | the OG, bitterness, colour and alcohol of the single batch brewed with models that are not the default ones |

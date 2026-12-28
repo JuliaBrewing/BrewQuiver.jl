@@ -62,6 +62,23 @@ p2(pale_kg::Float64) = og_chilled(build_quiver(pale_kg))
 # the same, read from a file of quivers
 p3(json::String) = og_chilled(readjson(Quiver, IOBuffer(json)))
 
+# a brew with models that are not the default ones: a set of models is one type whatever the
+# models in it (`Models` in src/brew.jl), so this is the same brew as p2's, with each model
+# resolved where it is used; the bitterness, the colour and the alcohol all change with it
+function p13(pale_kg::Float64)
+    ms = Models(; gravity = SugarGravity(), bitterness = Rager(), color = Daniels(),
+                abv = SimpleABV())
+    res = brew(build_quiver(pale_kg); models = ms)
+    c = res[:bottles]
+    # each model resolved where it is used, the equivalence once for everything under it
+    return BrewQuiver._on_gravity(ms.gravity) do eq
+        ustrip(u"sg", original_gravity(c; eq)) +
+        ustrip(u"IBU", ibu(c; eq)) +
+        ustrip(u"SRM", BrewQuiver._on_color(m -> srm(m, c; eq), ms.color)) +
+        ustrip(u"percent", BrewQuiver._on_abv(m -> abv(m, c; eq), ms.abv))
+    end
+end
+
 # the probes: name, function, argument types, and the arguments to compare with native
 # the OG after scaling the pale malt by `factor` and brewing again with `rebrew!`
 function p4(factor::Float64)
@@ -274,4 +291,5 @@ const PROBES = [
      args = (sprint(io -> writejson(io, build_quiver(4.5))),), gap = false),
     (name = "p11", f = p11, js = nothing, types = (Float64,), args = (4.0,), gap = false),
     (name = "p12", f = p12, js = nothing, types = (Float64,), args = (4.0,), gap = false),
+    (name = "p13", f = p13, js = nothing, types = (Float64,), args = (4.5,), gap = false),
 ]

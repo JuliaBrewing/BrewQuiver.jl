@@ -38,6 +38,24 @@ What that asks of the code:
 - **Concrete return types.** Prefer functions that return one concrete type and dispatch at
   the leaves: a function returning a union of many types is widened by inference to the
   abstract type.
+- **An abstract value is not passed to a call either.** Not as an argument and not as a
+  keyword: the method the call resolves to is undetermined, so `volume(l; eq)` with an `eq`
+  that is a union of two models is rejected exactly as a call on `eq` would be. Resolve the
+  model before the call, at the top of the body that uses it, and pass the concrete one down
+  (`_boil` and `_ferment` in `src/arrows.jl`, `_pass` in `src/brew.jl`).
+- **A captured variable that is then assigned is boxed.** A closure captures a variable by
+  reference if the enclosing body assigns it after the capture, and `Core.Box.contents` is
+  `Any`, which the build cannot read: give the new value a name of its own (`carbonated` in
+  `transform(::Carbonate, ...)`).
+- **A choice carried in a value, not in a type.** What the user chooses must not become a type
+  parameter of what the code then works on: each choice would compile that code again. The
+  models of a brew are the example. They are held in a [`Models`](src/brew.jl), one type
+  whatever the models in it, with a field per kind behind its abstract type; so `brew` and
+  everything that reads a `BrewResult` is compiled once, and each model is resolved where it
+  is used, through the closed sets `_on_gravity`, `_on_bitterness`, `_on_color`, `_on_abv`
+  and `_on_refractometer`. A NamedTuple cannot do this: its field types are always the
+  concrete types of its values, so a NamedTuple of models is a type per combination of them
+  — eighty of them here.
 - **No regex, no logging (`@warn`), no `eval` or `invokelatest`** on the compiled path. A
   warning goes through `_warn(() -> message)` (src/closed.jl), which the WebAssembly build
   silences. A message of an error interpolates strings and numbers, not Unitful quantities
@@ -63,6 +81,21 @@ They are in `src/closed.jl`, one function per abstract type:
 | `_on_solid(f, s)` | `AbstractSolid` | `Addition{I, A}` for `Fermentable`, `Hop`, `Culture` by mass and by count, `Residue`, `HopMatter`, `YeastCake` |
 | `_on_ingredient(f, i)` | `AbstractIngredient` | `Fermentable`, `Hop`, `Culture`, `Salt{S}` for the eight salts, `Acid{A}` for the two acids |
 | `_on_timing(f, t)` | `Union{Nothing, AbstractTiming}` | `nothing`, `Remaining`, `At` |
+| `_on_gravity(f, eq)` | `GravityModel` | `SugarGravityQuad`, `SugarGravity` |
+| `_on_bitterness(f, m)` | `BitternessModel` | `Tinseth`, `Rager` |
+| `_on_color(f, m)` | `ColorModel` | `Morey`, `Daniels`, `Mosher`, `DrueyDaniels`, `DrueyNoonan` |
+| `_on_abv(f, m)` | `ABVModel` | `Balling`, `SimpleABV` |
+| `_on_refractometer(f, m)` | `RefractometerModel` | `TerrillCubic`, `TerrillLinear` |
+
+The five over the models of BrewingFormulas are what lets a brew with any models compile: a
+model comes out of a [`Models`](src/brew.jl) behind its abstract type, and is resolved
+before anything is called with it. Each body that brews does that once, at its top — `_pass`
+(`src/brew.jl`), `_boil` and `_ferment` (`src/arrows.jl`), `transform(::Carbonate, ...)`,
+and `_computed_json` (`src/files.jl`) for the values a file records — so what it resolves is
+the body of one transformation, not the brew: the whole of `brew` is compiled once. `wort`,
+`gravity` and `original_gravity` resolve the equivalence themselves, for a caller that has
+only the abstract one. A new model of BrewingFormulas is added to its chain here and to
+`_model_name` in `src/brew.jl`.
 
 A lot of a brewing salt or of an acid is not among the solids: `Contents(Salt(Gypsum()) =>
 4u"g")` dissolves it, holding its ions in the `Minerals` of the liquid (and an acid's

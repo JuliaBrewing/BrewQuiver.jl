@@ -66,8 +66,10 @@ readjson(Quiver, path)[:crashed => :bottling]
 ## Models
 
 The models of a brew are those of BrewingFormulas (`brew(q; models = (bitterness =
-Rager(),))`). A new model is a new subtype there, with its methods; the quiver uses it as
-soon as it is passed to `brew`.
+Rager(),))`), held in a [`Models`](@ref). A new model is a new subtype there, with its
+methods; the quiver uses it as soon as it is passed to `brew`. For the WebAssembly build it
+is also added to the closed set of its kind and to `_model_name` (see "WebAssembly" in
+CONTRIBUTING.md), since a model is resolved where it is used.
 
 ## Timings and solids
 

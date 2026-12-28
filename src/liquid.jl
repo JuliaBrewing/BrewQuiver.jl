@@ -231,9 +231,11 @@ A liquid of unfermented wort with the given `volume`, at 20 °C, and `gravity`, 
 """
 function wort(volume::Unitful.Volume, gravity; temperature = 20u"°C",
               eq = DEFAULT_MODELS.gravity)
-    e = extract_mass(volume, gravity; eq)
-    total = volume * specific_gravity(gravity; eq) * BrewingFormulas.WATER_DENSITY_20C
-    return Liquid(; water = uconvert(u"kg", total) - e, extract = e, temperature)
+    return _on_gravity(eq) do x
+        e = extract_mass(volume, gravity; eq = x)
+        total = volume * specific_gravity(gravity; eq = x) * BrewingFormulas.WATER_DENSITY_20C
+        Liquid(; water = uconvert(u"kg", total) - e, extract = e, temperature)
+    end
 end
 
 Base.zero(::Type{Liquid}) = Liquid()
@@ -297,7 +299,8 @@ end
 
 The (apparent) specific gravity of the `liquid`, in `sg`.
 """
-gravity(l::Liquid; eq = DEFAULT_MODELS.gravity) = specific_gravity(_extracts(l)[3] * u"°P"; eq)
+gravity(l::Liquid; eq = DEFAULT_MODELS.gravity) =
+    _on_gravity(x -> specific_gravity(_extracts(l)[3] * u"°P"; eq = x), eq)
 
 """
     original_gravity(liquid; eq = SugarGravityQuad())
@@ -306,7 +309,7 @@ The original gravity of the `liquid`, in `sg`: the gravity it had before any fer
 by Balling's relations. For a blend, the original gravity of the blend.
 """
 original_gravity(l::Liquid; eq = DEFAULT_MODELS.gravity) =
-    specific_gravity(_extracts(l)[1] * u"°P"; eq)
+    _on_gravity(x -> specific_gravity(_extracts(l)[1] * u"°P"; eq = x), eq)
 
 BrewingFormulas.real_extract(l::Liquid) = _extracts(l)[2] * u"°P"
 
@@ -335,7 +338,7 @@ function BrewingFormulas.abv(::Balling, l::Liquid; eq = DEFAULT_MODELS.gravity)
     return uconvert(u"percent", l.alcohol / ETHANOL_DENSITY_20C / v)
 end
 BrewingFormulas.abv(m::ABVModel, l::Liquid; eq = DEFAULT_MODELS.gravity) =
-    abv(m, original_gravity(l; eq), gravity(l; eq); eq)
+    _on_gravity(x -> abv(m, original_gravity(l; eq = x), gravity(l; eq = x); eq = x), eq)
 
 function BrewingFormulas.ibu(l::Liquid; eq = DEFAULT_MODELS.gravity)
     v = volume(l; eq)

@@ -1284,6 +1284,40 @@ end
     @test_throws ArgumentError text(BrewQuiver._jfloat(Inf))
 end
 
+@testset "The models of a brew" begin
+    # a set of models is one type whatever the models in it, so a brew with other models is
+    # the same code (and the same result type)
+    @test !any(isconcretetype, fieldtypes(Models))   # each field holds a model behind its abstract type
+    @test typeof(Models(; bitterness = Rager())) === typeof(Models()) === Models
+    @test Models() == Models((;)) == Models(DEFAULT_MODELS)
+    @test Models((bitterness = Rager(),)).bitterness == Rager()
+    @test Models((bitterness = Rager(),)).color == DEFAULT_MODELS.color
+    @test_throws ArgumentError Models((sweetness = Rager(),))
+    @test_throws MethodError Models((color = Rager(),))   # not a model of colour
+
+    q = Quiver()
+    add!(q, :wort, Contents(wort(20u"L", 1.050u"sg")))
+    add!(q, :beer, Contents(Liquid()))
+    connect!(q, :wort => :beer, Ferment(; temperature = 20u"°C", attenuation = 75u"percent"))
+    res, other = brew(q), brew(q; models = (bitterness = Rager(), color = Daniels()))
+    @test typeof(res) === typeof(other) === BrewResult
+    @test res.models.bitterness == Tinseth() && other.models.bitterness == Rager()
+    @test res.models.color == Morey() && other.models.color == Daniels()
+    @test gravity(res[:beer]) ≈ gravity(other[:beer])          # the gravity model is the same
+
+    # the equivalence between sugar content and specific gravity, chosen
+    quad = brew(q; models = (gravity = SugarGravityQuad(),))
+    linear = brew(q; models = (gravity = SugarGravity(),))
+    @test !(volume(linear[:beer]; eq = SugarGravity()) ≈ volume(quad[:beer]; eq = SugarGravityQuad()))
+
+    # each model is named in the file by the name of its own type
+    io = IOBuffer()
+    writejson(io, q; results = other)
+    text = String(take!(io))
+    @test occursin("\"bitterness\": \"Rager\"", text) && occursin("\"color\": \"Daniels\"", text)
+    @test occursin("\"gravity\": \"SugarGravityQuad\"", text)
+end
+
 @testset "Files of quivers" begin
     # a single batch with equipment, salts and acids, a hop stand, timings and priming
     roast = Fermentable("Roast barley"; color = 500u"°L", di_ph = 4.6, buffering = 60)

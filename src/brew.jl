@@ -25,6 +25,60 @@ end
 ArrowResult(moved::Contents) = ArrowResult(moved, released_nothing())
 
 """
+    Models(; gravity, bitterness, color, abv, refractometer)
+    Models(models::NamedTuple)
+
+The models of BrewingFormulas a brew computes with, each defaulting to the one in
+`DEFAULT_MODELS`: the equivalence between sugar content and specific gravity, and the models
+of bitterness, colour, alcohol by volume and refractometer readings.
+
+A set of models is one type whatever the models in it, so a brew with other models is the
+same code, compiled once (see "WebAssembly" in CONTRIBUTING.md). Reading one of its fields
+gives the model behind its abstract type, so a call on it goes through the closed sets of
+`src/closed.jl`.
+
+```jldoctest
+julia> Models((bitterness = Rager(),)).bitterness
+Rager()
+
+julia> Models((bitterness = Rager(),)) == Models(; bitterness = Rager())
+true
+```
+"""
+struct Models
+    gravity::GravityModel
+    bitterness::BitternessModel
+    color::ColorModel
+    abv::ABVModel
+    refractometer::RefractometerModel
+end
+Models(; gravity = DEFAULT_MODELS.gravity, bitterness = DEFAULT_MODELS.bitterness,
+       color = DEFAULT_MODELS.color, abv = DEFAULT_MODELS.abv,
+       refractometer = DEFAULT_MODELS.refractometer) =
+    Models(gravity, bitterness, color, abv, refractometer)
+function Models(m::NamedTuple)
+    for k in keys(m)
+        k in (:gravity, :bitterness, :color, :abv, :refractometer) ||
+            _fail(() -> "there are no models of $k: gravity, bitterness, color, abv, refractometer")
+    end
+    ms = merge(DEFAULT_MODELS, m)
+    return Models(ms.gravity, ms.bitterness, ms.color, ms.abv, ms.refractometer)
+end
+Models(m::Models) = m
+
+# the name of each model of BrewingFormulas, by its type, so that it is resolved when the
+# code is compiled (a lookup by the type of a value at run time is not in the WebAssembly
+# build); read it through the closed sets of `src/closed.jl`
+for M in (SugarGravityQuad, SugarGravity, Tinseth, Rager, Morey, Daniels, Mosher,
+          DrueyDaniels, DrueyNoonan, Balling, SimpleABV, TerrillCubic, TerrillLinear)
+    @eval _model_name(::$M) = $(string(nameof(M)))
+end
+_model_name(m) = string(nameof(typeof(m)))      # another model (natively)
+Base.:(==)(a::Models, b::Models) =
+    a.gravity == b.gravity && a.bitterness == b.bitterness && a.color == b.color &&
+    a.abv == b.abv && a.refractometer == b.refractometer
+
+"""
     BrewResult
 
 The result of [`brew`](@ref): `res[label]` is the [`Contents`](@ref) of a node,
@@ -32,12 +86,12 @@ The result of [`brew`](@ref): `res[label]` is the [`Contents`](@ref) of a node,
 their order. See also [`leftover`](@ref), [`leftovers`](@ref), [`released`](@ref) and
 [`products`](@ref).
 """
-struct BrewResult{M <: NamedTuple}
+struct BrewResult
     nodes::Dict{Symbol, NodeResult}
     arrows::Dict{Tuple{Symbol, Symbol}, Vector{ArrowResult}}
     order::Vector{Symbol}
     vessels::Dict{Symbol, Union{Nothing, Symbol}}
-    models::M
+    models::Models
 end
 
 Base.getindex(r::BrewResult, label::Symbol) = r.nodes[label].contents
@@ -114,8 +168,8 @@ Computes all the nodes and arrows of `q`, in topological order, with the models 
 BrewingFormulas in `models` (a NamedTuple overriding BrewingFormulas' `DEFAULT_MODELS`, e.g.
 `(bitterness = Rager(), color = Daniels())`). Returns a [`BrewResult`](@ref).
 """
-function brew(q::Quiver; models::NamedTuple = (;))
-    ms = merge(DEFAULT_MODELS, models)
+function brew(q::Quiver; models = (;))
+    ms = Models(models)
     order = nodes(q)
     res = BrewResult(Dict{Symbol, NodeResult}(), Dict{Tuple{Symbol, Symbol}, Vector{ArrowResult}}(),
                      order, Dict{Symbol, Union{Nothing, Symbol}}(n => vessel(q, n) for n in order),
@@ -198,8 +252,10 @@ end
 
 # pass the contents of a node along its arrows; returns the results of the arrows, by
 # (destination, index), and the leftover
-function _pass(q, label, c::Contents, models)
-    eq = models.gravity
+_pass(q, label, c::Contents, models) =
+    _on_gravity(e -> _pass(q, label, c, models, e), models.gravity)
+
+function _pass(q, label, c::Contents, models, eq)
     ves = _equipment_of(q, label)
     outs = Tuple{Symbol, Int, AbstractArrow}[]
     for (d, i, a) in _outgoing(q, label)
@@ -260,7 +316,8 @@ function overfilled(res::BrewResult, q::Quiver)
         v = _equipment_of(q, n)
         (v === nothing || v.capacity === nothing) && continue
         c = res[n]
-        vol = uconvert(u"L", mash_volume(volume(c; eq = res.models.gravity), grist(c)))
+        vol = _on_gravity(e -> uconvert(u"L", mash_volume(volume(c; eq = e), grist(c))),
+                          res.models.gravity)
         vol > v.capacity && push!(out, (node = n, vessel = vessel(q, n), volume = vol,
                                         capacity = v.capacity))
     end
