@@ -35,12 +35,7 @@ julia --project=wasm wasm/run.jl            # all the probes, or name some: p2 s
 Compiling a probe takes minutes, so run only the probes a change touches while working, and
 let CI run them all.
 
-## Versions and releases
-
-The version in `Project.toml` changes only when the maintainer releases one; a change, a
-fix included, keeps it as it is. Don't add `.wasm` files or other build output to the
-repository.
-
 ## Changes
 
-Work on a branch and open a pull request against `main`; the maintainer merges it.
+Work on a branch and open a pull request against `main`; the maintainer merges it. Don't add
+`.wasm` files or other build output to the repository.
