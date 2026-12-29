@@ -133,7 +133,11 @@ end
                 push!(branches, :(goal isa $G && return uconvert($u, v)))
             elseif _equivalence(dimension(V), dimension(u)) !== nothing
                 e = _equivalence(dimension(V), dimension(u))
-                push!(branches, :(goal isa $G && return uconvert($u, v, $e)))
+                # the gravity model (an expression, `:(models.gravity)`) is resolved here and
+                # not given to `uconvert`: it comes out of a `Models` behind its abstract type
+                push!(branches, e isa Expr ?
+                      :(goal isa $G && return _on_gravity(_ToUnit($u, v), models.gravity)) :
+                      :(goal isa $G && return uconvert($u, v, $e)))
             end
         end
     end
@@ -144,6 +148,14 @@ end
         return _on_other(_InGoal(v, models, node), goal)
     end
 end
+# (a function of the equivalence, for the closed set: the body of a generated function
+# cannot hold a closure)
+struct _ToUnit{U, V}
+    u::U
+    v::V
+end
+(f::_ToUnit)(eq) = uconvert(f.u, f.v, eq)
+
 # (a function of the goal, for the closed set)
 struct _InGoal{V, M}
     v::V
