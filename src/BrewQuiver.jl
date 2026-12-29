@@ -36,7 +36,7 @@ using BrewingFormulas
 using BrewingFormulas: ABVModel, ColorModel, AbstractPrimingSugar, co2_yield, Tinseth, Rager
 using Graphs: Graphs, DiGraph, has_path, rem_edge!, rem_vertex!
 import BeerJSON
-import BeerJSON: readjson, writejson
+import BeerJSON: readjson, writejson, tojson
 import JSON
 import Parsers
 using MetaGraphsNext: MetaGraph, code_for, label_for, edge_labels, inneighbor_labels,
@@ -90,7 +90,7 @@ export products, rest_temperatures
 
 # BeerJSON
 export AbstractCalibration, NoCalibration, BrewhouseEfficiency, brewhouse_efficiency
-export recipe, recipes, readjson, writejson, write_beerjson
+export recipe, recipes, readjson, writejson, tojson, write_beerjson
 
 # ingredient library and inventory
 export Library, stock, stock!, lookup, requirements, shortages, consume!

@@ -83,9 +83,10 @@ end
 
 #     GravityModel
 #
-# the equivalences between sugar content and specific gravity of BrewingFormulas, which have
-# no abstract supertype of their own.
-const GravityModel = Union{SugarGravityQuad, SugarGravity}
+# the equivalences between sugar content and specific gravity, `SugarGravityEquivalence` of
+# UnitfulBrewing, under the name this package uses for a kind of model. A new equivalence
+# defined elsewhere is one of them, and is resolved by `_on_other` (natively).
+const GravityModel = SugarGravityEquivalence
 
 #     _on_gravity(f, eq::GravityModel)
 #

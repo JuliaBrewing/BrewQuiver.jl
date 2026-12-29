@@ -67,9 +67,12 @@ readjson(Quiver, path)[:crashed => :bottling]
 
 The models of a brew are those of BrewingFormulas (`brew(q; models = (bitterness =
 Rager(),))`), held in a [`Models`](@ref). A new model is a new subtype there, with its
-methods; the quiver uses it as soon as it is passed to `brew`. For the WebAssembly build it
-is also added to the closed set of its kind and to `_model_name` (see "WebAssembly" in
-CONTRIBUTING.md), since a model is resolved where it is used.
+methods, `BrewingFormulas.model_name` among them: that is the name a file of quivers and a
+BeerJSON export record. The quiver uses the model as soon as it is passed to `brew`. A new
+equivalence between sugar content and specific gravity is a subtype of
+`UnitfulBrewing.SugarGravityEquivalence`, with its two `edconvert` methods. For the
+WebAssembly build a new model is also added to the closed set of its kind (see "WebAssembly"
+in CONTRIBUTING.md), since a model is resolved where it is used.
 
 ## Timings and solids
 

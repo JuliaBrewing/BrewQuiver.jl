@@ -1,6 +1,6 @@
 name = "BrewQuiver"
 uuid = "118187b7-b799-44b0-b9bb-0e3bc43a37c1"
-version = "0.0.19"
+version = "0.0.20"
 authors = ["Ricardo Rosa <rmsrosa@gmail.com>"]
 
 [deps]
@@ -25,7 +25,7 @@ BrewingFormulas = {rev = "main", url = "https://github.com/JuliaBrewing/BrewingF
 UnitfulBrewing = {rev = "main", url = "https://github.com/JuliaBrewing/UnitfulBrewing.jl"}
 
 [compat]
-BeerJSON = "0.0.2"
+BeerJSON = "0.0.3"
 BrewingFormulas = "0.2"
 Graphs = "1.15.0"
 JSON = "1"

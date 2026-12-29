@@ -18,6 +18,13 @@ run the engine in the browser. The probes in `wasm/` (see `wasm/README.md`) comp
 points of that path, run them in Node and compare them with native Julia. CI runs them, and
 fails when a probe no longer compiles or its result differs from native.
 
+The BeerJSON export (`recipe`, `recipes`, `writejson(path, res, q)` and `tojson(res, q)`) is
+not on that path, although BeerJSON.jl writes a document in the browser since its 0.0.3: the
+recipes are gathered with comprehensions, `Set`s and `Dict`s over values of abstract types,
+and the units go through BeerJSON's Unitful extension, which reads a table at run time. A
+probe over `tojson(res, q)` is rejected at 167 calls. Exporting a brew from the browser means
+rewriting `src/export.jl` to the rules below, and is a change of its own.
+
 WasmTarget compiles a closed world: every call must be resolved when the code is compiled.
 What that asks of the code:
 
@@ -81,7 +88,7 @@ They are in `src/closed.jl`, one function per abstract type:
 | `_on_solid(f, s)` | `AbstractSolid` | `Addition{I, A}` for `Fermentable`, `Hop`, `Culture` by mass and by count, `Residue`, `HopMatter`, `YeastCake` |
 | `_on_ingredient(f, i)` | `AbstractIngredient` | `Fermentable`, `Hop`, `Culture`, `Salt{S}` for the eight salts, `Acid{A}` for the two acids |
 | `_on_timing(f, t)` | `Union{Nothing, AbstractTiming}` | `nothing`, `Remaining`, `At` |
-| `_on_gravity(f, eq)` | `GravityModel` | `SugarGravityQuad`, `SugarGravity` |
+| `_on_gravity(f, eq)` | `GravityModel` (`UnitfulBrewing.SugarGravityEquivalence`) | `SugarGravityQuad`, `SugarGravity` |
 | `_on_bitterness(f, m)` | `BitternessModel` | `Tinseth`, `Rager` |
 | `_on_color(f, m)` | `ColorModel` | `Morey`, `Daniels`, `Mosher`, `DrueyDaniels`, `DrueyNoonan` |
 | `_on_abv(f, m)` | `ABVModel` | `Balling`, `SimpleABV` |
@@ -94,8 +101,8 @@ before anything is called with it. Each body that brews does that once, at its t
 and `_computed_json` (`src/files.jl`) for the values a file records — so what it resolves is
 the body of one transformation, not the brew: the whole of `brew` is compiled once. `wort`,
 `gravity` and `original_gravity` resolve the equivalence themselves, for a caller that has
-only the abstract one. A new model of BrewingFormulas is added to its chain here and to
-`_model_name` in `src/brew.jl`.
+only the abstract one. A new model of BrewingFormulas is added to its chain here; its name comes from
+`BrewingFormulas.model_name`, which has a method per model.
 
 A lot of a brewing salt or of an acid is not among the solids: `Contents(Salt(Gypsum()) =>
 4u"g")` dissolves it, holding its ions in the `Minerals` of the liquid (and an acid's

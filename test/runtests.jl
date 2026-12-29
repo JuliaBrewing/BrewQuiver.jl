@@ -6,6 +6,11 @@ using BrewQuiver
 using BeerJSON: BeerJSON
 using Logging: NullLogger, with_logger
 
+# a model and an equivalence of one's own, for the extension points of `Models`
+struct OwnBitterness <: BrewingFormulas.BitternessModel end
+BrewingFormulas.model_name(::OwnBitterness) = "OwnBitterness"
+struct OwnGravity <: SugarGravityEquivalence end
+
 const pale = Fermentable("Pale ale malt"; yield = 80u"percent", color = 3u"°L")
 const crystal = Fermentable("Crystal 60"; yield = 74u"percent", color = 60u"°L")
 const invert = Fermentable("Invert sugar"; kind = :sugar, yield = 100u"percent",
@@ -712,6 +717,18 @@ end
     doc = BeerJSON.readjson(BeerJSON.BeerJSONParser, path)
     @test length(doc.beerjson.recipes) == 4
     @test doc.beerjson.recipes[2].author == "BrewQuiver"
+
+    # the same text, for a caller with no file system of its own
+    @test BeerJSON.tojson(res, q; author = "BrewQuiver") == read(path, String)[1:end - 1]
+    @test BeerJSON.tojson(res, q; products = [:bitter]) ==
+          BeerJSON.tojson(res, q; products = [:bitter], validate = true)
+
+    # the model of bitterness, among the three BeerJSON names
+    @test recipe(res, q, :bitter).ibu_estimate.method.value == "Tinseth"
+    @test recipe(brew(q; models = (bitterness = Rager(),)), q, :bitter).ibu_estimate.method.value ==
+          "Rager"
+    @test BrewQuiver._ibu_method(Tinseth()) == "Tinseth"
+    @test BrewQuiver._ibu_method(OwnBitterness()) == "Other"
 end
 
 @testset "Timeline" begin
@@ -1285,6 +1302,12 @@ end
 end
 
 @testset "The models of a brew" begin
+    # a model of one's own, of each kind, is accepted: the fields of `Models` are the
+    # abstract types, the gravity one `SugarGravityEquivalence` of UnitfulBrewing
+    @test Models(; bitterness = OwnBitterness()).bitterness === OwnBitterness()
+    @test Models(; gravity = OwnGravity()).gravity === OwnGravity()
+    @test model_name(Models().bitterness) == "Tinseth"
+
     # a set of models is one type whatever the models in it, so a brew with other models is
     # the same code (and the same result type)
     @test !any(isconcretetype, fieldtypes(Models))   # each field holds a model behind its abstract type

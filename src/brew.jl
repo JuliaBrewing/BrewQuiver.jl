@@ -66,14 +66,6 @@ function Models(m::NamedTuple)
 end
 Models(m::Models) = m
 
-# the name of each model of BrewingFormulas, by its type, so that it is resolved when the
-# code is compiled (a lookup by the type of a value at run time is not in the WebAssembly
-# build); read it through the closed sets of `src/closed.jl`
-for M in (SugarGravityQuad, SugarGravity, Tinseth, Rager, Morey, Daniels, Mosher,
-          DrueyDaniels, DrueyNoonan, Balling, SimpleABV, TerrillCubic, TerrillLinear)
-    @eval _model_name(::$M) = $(string(nameof(M)))
-end
-_model_name(m) = string(nameof(typeof(m)))      # another model (natively)
 Base.:(==)(a::Models, b::Models) =
     a.gravity == b.gravity && a.bitterness == b.bitterness && a.color == b.color &&
     a.abv == b.abv && a.refractometer == b.refractometer

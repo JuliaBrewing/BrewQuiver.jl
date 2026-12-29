@@ -87,6 +87,14 @@ _serving(::Type{T}, q, a) where {T} =
 
 _dominant(xs, weight) = isempty(xs) ? nothing : xs[argmax([weight(x) for x in xs])]
 
+# the method of bitterness BeerJSON names, of the three it has, and "Other" for a model of
+# its own (the name read through the closed set, as a lookup by the type of a value at run
+# time is not in the WebAssembly build)
+function _ibu_method(m::BitternessModel)
+    name = _on_bitterness(model_name, m)
+    return name in ("Rager", "Tinseth", "Garetz") ? name : "Other"
+end
+
 """
     recipe(res::BrewResult, q::Quiver, product; name = string(product), author = "",
            notes = nothing) -> BeerJSON.RecipeType
@@ -242,7 +250,6 @@ function recipe(res::BrewResult, q::Quiver, product::Symbol; name::AbstractStrin
     kinds = Set(k[1].kind for k in order if k[1] isa Fermentable)
     type = :grain in kinds ? (isempty(intersect(kinds, (:extract, :dry_extract))) ? "all grain" : "partial mash") :
            isempty(intersect(kinds, (:extract, :dry_extract))) ? "other" : "extract"
-    method = Dict(Tinseth => "Tinseth", Rager => "Rager")
     carbonated = any(t isa Union{Prime, Carbonate} for (s, d, t) in arrows(q) if get(a, s, 0.0) > 0)
     P(x) = BJ.PercentType{_BJI, _BJT}(uconvert(u"percent", x))
     return BJ.RecipeType{_BJI, _BJT}(
@@ -259,7 +266,7 @@ function recipe(res::BrewResult, q::Quiver, product::Symbol; name::AbstractStrin
         final_gravity = BJ.GravityType{_BJI, _BJT}(gravity(beer; eq = res.models.gravity)),
         alcohol_by_volume = P(abv(beer; eq = res.models.gravity)),
         apparent_attenuation = P(apparent_attenuation(beer)),
-        ibu_estimate = (method = get(method, typeof(res.models.bitterness), "Other"),),
+        ibu_estimate = (method = _ibu_method(res.models.bitterness),),
         color_estimate = BJ.ColorType{_BJI, _BJT}(srm(res.models.color, beer; eq = res.models.gravity)),
         carbonation = carbonated ? ustrip(u"volsCO2", carbonation(res[product]; eq = res.models.gravity)) : nothing)
 end
@@ -281,7 +288,25 @@ Writes the BeerJSON recipes of the `products` of the brew `res` of `q` (see
 [`recipes`](@ref)) to a BeerJSON document at `path`.
 """
 function BJ.writejson(path::AbstractString, res::BrewResult, q::Quiver; kwargs...)
-    doc = BJ.BeerJSONParser{_BJI, _BJT}(beerjson = (version = 1.0, recipes = recipes(res, q; kwargs...)))
-    BJ.writejson(path, doc)
+    BJ.writejson(path, _beerjson(res, q; kwargs...))
     return path
 end
+
+# the BeerJSON document of the products of a brew
+_beerjson(res::BrewResult, q::Quiver; kwargs...) =
+    BJ.BeerJSONParser{_BJI, _BJT}(beerjson = (version = 1.0, recipes = recipes(res, q; kwargs...)))
+
+"""
+    tojson(res::BrewResult, q::Quiver; products = ..., author = "", pretty = true,
+           validate = false)
+
+The BeerJSON text of the recipes of the `products` of the brew `res` of `q` (see
+[`recipes`](@ref)), as [`writejson`](@ref) writes it to a file: for an interface that saves
+the file itself rather than giving a path to write to.
+
+Unlike `tojson` of a BeerJSON document, it does not check the recipes against the schema
+unless it is asked to. Building the recipes is native, whatever that keyword: the export is
+not on the path that compiles to WebAssembly (see "WebAssembly" in CONTRIBUTING.md).
+"""
+BJ.tojson(res::BrewResult, q::Quiver; pretty::Bool = true, validate::Bool = false, kwargs...) =
+    BJ.tojson(_beerjson(res, q; kwargs...); pretty, validate)
