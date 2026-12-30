@@ -10,13 +10,24 @@
 
 ## WebAssembly
 
-The brewing path of BrewQuiver (building a quiver, `brew`, `rebrew!`, `timeline`, `solve!`,
-and reading and writing a file of quivers with `readjson` and `writejson`) compiles to
-WebAssembly with
+The brewing path of BrewQuiver (building a quiver, including `Quiver(recipe)` for a BeerJSON
+recipe, `brew`, `rebrew!`, `timeline`, `solve!`, and reading and writing a file of quivers
+with `readjson` and `writejson`) compiles to WebAssembly with
 [WasmTarget.jl](https://github.com/GroupTherapyOrg/WasmTarget.jl), so that a web version can
 run the engine in the browser. The probes in `wasm/` (see `wasm/README.md`) compile entry
 points of that path, run them in Node and compare them with native Julia. CI runs them, and
 fails when a probe no longer compiles or its result differs from native.
+
+The import of a BeerJSON recipe is on that path from the text of the document: BeerJSON.jl
+reads it with `fromjsontext` and `Quiver(r::BeerJSON.RecipeType; ...)` builds the quiver,
+without a file system (the probes `p14` and `p15`). Two things of that importer are native
+only. An `ingredient library` is a `Dict{String, AbstractIngredient}`, read by a lookup the
+build cannot resolve, so `Quiver(recipe; library)` has an overlay in the extension that
+throws; and the quantities of the document are read by the tables of `src/beerjson.jl`
+(`_bj_volume`, `_bj_mass`, ... , one function per dimension, each returning one concrete
+type), not by `BeerJSON.quantity`, whose Unitful extension holds the units in a
+`Dict{String, Any}` keyed by the type of the record. The tables mirror BeerJSON's own
+(`BeerJSON.unit_table`), and the tests check them against it.
 
 The BeerJSON export (`recipe`, `recipes`, `writejson(path, res, q)` and `tojson(res, q)`) is
 not on that path, although BeerJSON.jl writes a document in the browser since its 0.0.3: the

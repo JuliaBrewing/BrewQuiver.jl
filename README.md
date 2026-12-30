@@ -84,6 +84,10 @@ boil rate. With `BrewhouseEfficiency()`, the conversion of the mash is adjusted 
 efficiency of the recipe; with `NoCalibration()` (the default), the efficiency follows from
 the processes. See [`examples/beerjson_recipe.jl`](examples/beerjson_recipe.jl).
 
+A document can also be read from its text (`BeerJSON.fromjsontext`), without a file system,
+and the quiver of its recipe built from it: that whole path compiles to WebAssembly, so a web
+version imports a recipe in the browser, from the file the user picks.
+
 ## Water chemistry
 
 Liquids carry their dissolved `Minerals` (calcium, magnesium, sodium, chloride, sulfate and
@@ -265,12 +269,14 @@ vesselchart(s; to = 13u"hr")
 
 ## WebAssembly
 
-The brewing path (building a quiver, `brew`, `rebrew!`, `timeline`, `solve!`, and reading
-and writing a file of quivers) compiles to WebAssembly with
+The brewing path (building a quiver, from a BeerJSON recipe too, `brew`, `rebrew!`,
+`timeline`, `solve!`, and reading and writing a file of quivers) compiles to WebAssembly with
 [WasmTarget.jl](https://github.com/GroupTherapyOrg/WasmTarget.jl), for a web version running
 the engine in the browser, with the same results as native Julia. The probes in `wasm/`
 check it, in CI. Arrows and other types defined outside BrewQuiver work natively only, and
-so do targets with measures or units other than those by name (see `Target`). See "WebAssembly" in [CONTRIBUTING.md](CONTRIBUTING.md).
+so do targets with measures or units other than those by name (see `Target`), an ingredient
+`library` and writing a BeerJSON document. See "WebAssembly" in
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## References
 

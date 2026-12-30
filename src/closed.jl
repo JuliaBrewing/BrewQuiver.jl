@@ -18,6 +18,9 @@ _fail(message) = throw(ArgumentError(message()))
 # a warning, natively (logging is not in the WebAssembly build); `message()` gives its text
 _warn(message) = (@warn message(); nothing)
 
+# a note, natively, for what a reader leaves out; `message()` gives its text
+_info(message) = (@info message(); nothing)
+
 #     _on_arrow(f, a::AbstractArrow)
 #
 # `f(a)`, resolved over the arrows of BrewQuiver.

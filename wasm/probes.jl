@@ -3,6 +3,7 @@
 # README.md.
 
 using Unitful, UnitfulBrewing, BrewingFormulas, BrewQuiver, WasmTarget
+import BeerJSON
 
 # the Tinseth IBU of `g` grams of hops of `alpha` percent alpha acids, boiled `minutes` in
 # `litres` of wort of gravity `sg`
@@ -136,12 +137,21 @@ end
 
 # a digest of `s`, as a probe returns a number: its FNV-1a hash, in the 52 bits of the
 # significand of a Float64, so that the comparison with native is exact
-function digest(s::String)
-    h = 0xcbf29ce484222325
+const _FNV = 0xcbf29ce484222325
+digest(s::String) = _finish(_hash(_FNV, s))
+_finish(h::UInt64) = Float64(h & 0x000fffffffffffff)
+function _hash(h::UInt64, s::String)
     for c in codeunits(s)
         h = (h ⊻ c) * 0x00000100000001b3
     end
-    return Float64(h & 0x000fffffffffffff)
+    return h
+end
+function _hash(h::UInt64, x::Float64)
+    u = reinterpret(UInt64, x)
+    for k in 0:8:56
+        h = (h ⊻ ((u >> k) & 0xff)) * 0x00000100000001b3
+    end
+    return h
 end
 
 # the file of quivers of a quiver read from `json` and written again, as a GUI saves what it
@@ -161,6 +171,76 @@ function p10(json::String)
     writejson(io, q; results = brew(q))
     return og_chilled(readjson(Quiver, IOBuffer(String(take!(io)))))
 end
+
+# The import of a BeerJSON recipe, as a web version does it: the host reads the file the user
+# picks as text, `BeerJSON.fromjsontext` reads the document, and `Quiver` builds the quiver of
+# its first recipe.
+function recipe_of(json::String)
+    doc = BeerJSON.fromjsontext(BeerJSON.BeerJSONParser, json)
+    rs = doc.beerjson.recipes
+    return rs === nothing || isempty(rs) ? nothing : first(rs)
+end
+
+# a digest of a quiver: the number of its nodes and arrows, and the label, volume, mass and
+# temperature of each node
+function quiver_digest(q::Quiver)
+    h = _hash(_hash(_FNV, Float64(length(nodes(q)))), Float64(length(arrows(q))))
+    for n in nodes(q)
+        c = q[n].initial
+        h = _hash(_hash(h, String(n)), ustrip(u"L", volume(c)))
+        h = _hash(_hash(h, ustrip(u"kg", total_mass(c))), ustrip(u"°C", temperature(c)))
+    end
+    return h
+end
+
+# the digest of the quiver of the first recipe of the document in `json`
+function p14(json::String)
+    r = recipe_of(json)
+    r === nothing && return 0.0
+    return _finish(quiver_digest(Quiver(r)))
+end
+
+# the same recipe with the conversion of its mash calibrated to its brewhouse efficiency,
+# brewed: a digest of that efficiency and of the volume, the original gravity, the alcohol,
+# the bitterness and the color of the chilled wort, of the fermentor and of the beer
+function p15(json::String)
+    r = recipe_of(json)
+    r === nothing && return 0.0
+    q = Quiver(r; calibration = BrewhouseEfficiency())
+    res = brew(q)
+    h = _hash(quiver_digest(q), brewhouse_efficiency(res, q))
+    for n in (:chilled, :fermentor, :beer)
+        c = res[n]
+        h = _hash(h, ustrip(u"L", volume(c)))
+        h = _hash(h, ustrip(u"sg", original_gravity(c)))
+        h = _hash(h, ustrip(u"percent", abv(c)))
+        h = _hash(h, ustrip(u"IBU", ibu(c)))
+        h = _hash(h, ustrip(u"SRM", srm(c)))
+    end
+    return _finish(h)
+end
+
+p14_js(json::WasmTarget.WasmExternRef) = p14(WasmTarget.from_js_string(json))
+p15_js(json::WasmTarget.WasmExternRef) = p15(WasmTarget.from_js_string(json))
+
+# The texts of the sample documents of BeerJSON.jl that hold a recipe, which the probes of the
+# importer are run on. Two are left out, whose quiver the importer refuses (see
+# test/beerjson.jl): a recipe with a souring mash step, and one with no ingredients.
+const NOT_IMPORTED = ("SourMash.json", "IrishMoss.json")
+function recipe_texts()
+    samples = joinpath(pkgdir(BeerJSON), "test", "samples")
+    out = String[]
+    for d in sort!(readdir(samples; join = true))
+        isdir(d) || continue
+        for name in sort!(readdir(d))
+            (endswith(name, ".json") && !(name in NOT_IMPORTED)) || continue
+            text = read(joinpath(d, name), String)
+            recipe_of(text) === nothing || push!(out, text)
+        end
+    end
+    return out
+end
+const RECIPE_TEXTS = recipe_texts()
 
 # A session, as a GUI holds one: the parti-gyle of examples/fullers_partigyle.jl, read from
 # its file of quivers, then edited and brewed again. Its entries share a state, the quiver
@@ -292,4 +372,8 @@ const PROBES = [
     (name = "p11", f = p11, js = nothing, types = (Float64,), args = (4.0,), gap = false),
     (name = "p12", f = p12, js = nothing, types = (Float64,), args = (4.0,), gap = false),
     (name = "p13", f = p13, js = nothing, types = (Float64,), args = (4.5,), gap = false),
+    (name = "p14", f = p14, js = p14_js, types = (String,),
+     args = [(t,) for t in RECIPE_TEXTS], gap = false),
+    (name = "p15", f = p15, js = p15_js, types = (String,),
+     args = [(t,) for t in RECIPE_TEXTS], gap = false),
 ]

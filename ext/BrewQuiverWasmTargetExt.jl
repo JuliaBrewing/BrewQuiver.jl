@@ -28,8 +28,18 @@ WasmTarget.@wasm_overlay function BrewQuiver._try_residuals(q, hs, x, ts, goals,
     end
 end
 
-# warnings, which go through logging natively
+# warnings and notes, which go through logging natively
 WasmTarget.@wasm_overlay BrewQuiver._warn(message) = nothing
+WasmTarget.@wasm_overlay BrewQuiver._info(message) = nothing
+
+# the records of an ingredient library, which it holds behind their abstract type, by name:
+# reading one is a lookup by the type of a value at run time, so a quiver is built from a
+# recipe without a library here
+WasmTarget.@wasm_overlay function BrewQuiver._library_record(lib, T, name)
+    @inline
+    throw(ArgumentError("the WebAssembly build of BrewQuiver builds the quiver of a recipe " *
+                        "without an ingredient library"))
+end
 
 # the mash pH written to a file of quivers: natively, the warning of `mash_ph` about a
 # grain with no distilled water pH is silenced with a logger, which this build has not (it
