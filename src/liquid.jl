@@ -20,6 +20,10 @@ const CQ = typeof(1.0u"°C")
 const MinQ = typeof(1.0u"minute")
 const KJQ = typeof(1.0u"kJ")
 const HCQ = typeof(1.0u"kJ/K")
+const SgQ = typeof(1.0u"sg")
+const PctQ = typeof(1.0u"percent")
+const MgLQ = typeof(1.0u"mg/L")
+const LKgQ = typeof(1.0u"L/kg")
 
 const ETHANOL_DENSITY_20C = 0.78924u"kg/L"   # CRC Handbook of Chemistry and Physics
 const ETHANOL_PER_CO2 = 46.068 / 44.0095 # equimolar ethanol and CO₂ in alcoholic fermentation

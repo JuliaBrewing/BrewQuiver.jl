@@ -17,8 +17,13 @@ function verifier_errors(msg)
     return summary === nothing ? "" : summary.match, roots
 end
 
+# the arguments a probe is run with: one call, or several (`args` a vector of tuples, as the
+# probes of the BeerJSON importer are run on each sample document)
+_calls_of(p) = p.args isa Vector ? p.args : [p.args]
+
 function probe(p; verbose = true)
-    native = p.f(p.args...)
+    calls = _calls_of(p)
+    native = [p.f(a...) for a in calls]
     t0 = time()
     bytes = try
         WasmTarget.compile([WasmTarget.Entry(something(p.js, p.f), _js_types(p.types); name = p.name)];
@@ -38,18 +43,17 @@ function probe(p; verbose = true)
     end
     file = joinpath(BUILD, p.name * ".wasm")
     write(file, bytes)
-    argsfile = joinpath(BUILD, p.name * ".args.json")
-    write(argsfile, "[" * join((a isa String ? _json_string(a) : repr(a) for a in p.args), ",") * "]")
-    out = read(`node $(joinpath(@__DIR__, "run.mjs")) $file $(p.name) $argsfile`, String)
-    wasm = parse(Float64, match(r"\"result\":([^}]*)", out).captures[1])
-    ok = wasm === native
-    println("$(p.name): compiled in $t s, $(length(bytes)) bytes; native $native, wasm $wasm",
+    callsfile = joinpath(BUILD, p.name * ".args.json")
+    write(callsfile, BrewQuiver.JSON.json(Dict("calls" => [Any[p.name, a...] for a in calls])))
+    out = read(`node $(joinpath(@__DIR__, "run.mjs")) $file calls $callsfile`, String)
+    wasm = [x === nothing ? NaN : Float64(x) for x in BrewQuiver.JSON.parse(out)["results"]]
+    ok = all(wasm .=== native)
+    shown = length(calls) == 1 ? "native $(native[1]), wasm $(wasm[1])" :
+            "$(length(calls)) calls" * (ok ? "" : " differing at $(findall(.!(wasm .=== native)))")
+    println("$(p.name): compiled in $t s, $(length(bytes)) bytes; ", shown,
             ok ? ", identical" : ", DIFFERENT", ok && p.gap ? " (no longer a gap: set gap = false)" : "")
     return (name = p.name, ok)
 end
-
-# a String as a JSON string
-_json_string(s) = BrewQuiver.JSON.json(s)
 
 # the arguments of the compiled entry: JavaScript passes strings as host references
 _js_types(types) = map(T -> T === String ? WasmTarget.WasmExternRef : T, types)

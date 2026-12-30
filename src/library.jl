@@ -72,9 +72,10 @@ lookup(lib::Library, text::AbstractString) =
 
 # the stock in a BeerJSON inventory
 _inventory(::Nothing) = nothing
-_inventory(x::Union{BJ.FermentableInventoryType, BJ.HopInventoryType}) = _q(x.amount)
+_inventory(x::Union{BJ.FermentableInventoryType, BJ.HopInventoryType}) = _bj_amount(x.amount)
 _inventory(x::BJ.CultureInventoryType) =
-    something(_q(x.dry), _q(x.liquid), _q(x.slant), _q(x.culture), Some(nothing))
+    something(_bj_amount(x.dry), _bj_amount(x.liquid), _bj_amount(x.slant),
+              _bj_amount(x.culture), Some(nothing))
 
 # the count of a culture in stock, an extension of BeerJSON (see `writejson(path, lib)`)
 _count(x) = nothing

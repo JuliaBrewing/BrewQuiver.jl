@@ -116,6 +116,22 @@ Where a recipe is incomplete (a culture without attenuation, a dry hop without t
 importer warns and takes a default. A [`Library`](@ref) can complete it: `Quiver(recipe;
 library = lib)` (see [Ingredient library](../guide/library.md)).
 
+## From the text of a document
+
+A document can be read from its text, with no file system:
+
+```@example bj
+text = read(file, String)
+r = only(BeerJSON.fromjsontext(BeerJSONParser, text).beerjson.recipes)
+length(nodes(Quiver(r)))
+```
+
+That path — the text of the document, the recipe, its quiver and its brew — compiles to
+WebAssembly, so a web version imports a recipe in the browser from the file the user picks,
+with the same results as here. An ingredient `library` is the exception: it is read
+natively only (see "WebAssembly" in
+[CONTRIBUTING.md](https://github.com/JuliaBrewing/BrewQuiver.jl/blob/main/CONTRIBUTING.md)).
+
 ## And back
 
 A quiver exports as BeerJSON recipes, one per product (see [Provenance and

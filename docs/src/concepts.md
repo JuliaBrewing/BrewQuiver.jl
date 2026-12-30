@@ -163,7 +163,8 @@ res = brew(q; models = (bitterness = Rager(), color = Daniels()))
 The results then compute with the same models, which the result holds as a [`Models`](@ref)
 (`res.models.bitterness`). A set of models is one type whatever the models in it, so a brew
 with other models is the same code: that is what lets the whole brew, with any models the
-user picks, compile to WebAssembly for a frontend in the browser.
+user picks, compile to WebAssembly for a frontend in the browser — as does building the
+quiver of a BeerJSON recipe read from the text of its document.
 
 ## Calibration
 

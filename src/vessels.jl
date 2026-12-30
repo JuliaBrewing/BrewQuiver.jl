@@ -33,12 +33,14 @@ Vessel(; name::AbstractString = "", capacity = nothing, dead_space = nothing,
            _maybe(x -> uconvert(u"L/kg", float(x)), hop_absorption), _maybe(_rate, evaporation),
            _maybe(x -> uconvert(u"L/minute", float(x)), drain_rate))
 
-# a copy of `v` with some of its properties changed
-function _with(v::Vessel; kwargs...)
-    p = Dict{Symbol, Any}(f => getfield(v, f) for f in fieldnames(Vessel))
-    merge!(p, Dict(kwargs))
-    return Vessel(; p...)
-end
+# a copy of `v` with its evaporation rate, or its dead space, replaced (field by field, as
+# the WebAssembly build has no `Dict{Symbol, Any}` of the fields of a vessel)
+_with_evaporation(v::Vessel, evaporation::Union{Nothing, RateQ}) =
+    Vessel(v.name, v.capacity, v.dead_space, v.absorption, v.hop_absorption, evaporation,
+           v.drain_rate)
+_with_dead_space(v::Vessel, dead_space::Union{Nothing, LQ}) =
+    Vessel(v.name, v.capacity, dead_space, v.absorption, v.hop_absorption, v.evaporation,
+           v.drain_rate)
 
 # the arrow `a` leaving a node of the vessel `v`, with what it does not give taken from `v`
 _resolve(a::AbstractArrow, ::Nothing) = a

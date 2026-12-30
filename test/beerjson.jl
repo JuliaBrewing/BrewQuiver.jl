@@ -304,6 +304,68 @@ end
     @test conserved(brew(q), q)
 end
 
+# The readers of quantities of `src/beerjson.jl`, a branch per unit name, against the tables
+# of BeerJSON.jl: every unit of a kind is read, and read as `BeerJSON.quantity` reads it.
+@testset "Quantities" begin
+    readers = ((BrewQuiver._BJ_VOLUMES, BeerJSON.VolumeUnitType, BeerJSON.VolumeType,
+                BrewQuiver._bj_volume, u"L"),
+               (BrewQuiver._BJ_MASSES, BeerJSON.MassUnitType, BeerJSON.MassType,
+                BrewQuiver._bj_mass, u"kg"),
+               (BrewQuiver._BJ_TIMES, BeerJSON.TimeUnitType, BeerJSON.TimeType,
+                BrewQuiver._bj_time, u"minute"),
+               (BrewQuiver._BJ_TEMPERATURES, BeerJSON.TemperatureUnitType,
+                BeerJSON.TemperatureType, BrewQuiver._bj_temperature, u"°C"),
+               (BrewQuiver._BJ_COLORS, BeerJSON.ColorUnitType, BeerJSON.ColorType,
+                BrewQuiver._bj_color, u"SRM"),
+               (BrewQuiver._BJ_PERCENTS, BeerJSON.PercentUnitType, BeerJSON.PercentType,
+                BrewQuiver._bj_percent, u"percent"),
+               (BrewQuiver._BJ_RATIOS, BeerJSON.SpecificVolumeUnitType,
+                BeerJSON.SpecificVolumeType, BrewQuiver._bj_ratio, u"L/kg"))
+    for (table, U, T, read, to) in readers
+        # the same unit names as BeerJSON, with the same units
+        @test sort!(first.(collect(table))) == sort!(collect(keys(BeerJSON.unit_table(U))))
+        for (name, unit) in table
+            @test BeerJSON.unit_table(U)[name] === unit
+            x = T(U(name), name == "C" || name == "F" ? 20 : 2)
+            @test read(x) ≈ uconvert(to, quantity(x)) rtol = 1e-12
+            @test read(x) isa typeof(1.0 * to)
+        end
+        @test read(nothing) === nothing
+        @test_throws ArgumentError read(T(U("no such unit"), 1))
+    end
+
+    # a concentration is read in milligrams per litre, parts per million and per billion
+    # through the density of water
+    @test sort!(first.(collect(BrewQuiver._BJ_CONCENTRATIONS))) ==
+          sort!(collect(keys(BeerJSON.unit_table(BeerJSON.ConcentrationUnitType))))
+    for (name, unit) in BrewQuiver._BJ_CONCENTRATIONS
+        @test BeerJSON.unit_table(BeerJSON.ConcentrationUnitType)[name] === unit
+        x = BeerJSON.ConcentrationType(BeerJSON.ConcentrationUnitType(name), 2)
+        @test BrewQuiver._bj_concentration(x) ≈ BrewQuiver._mgL(quantity(x)) rtol = 1e-12
+    end
+    @test BrewQuiver._bj_concentration(nothing) === nothing
+    @test_throws ArgumentError BrewQuiver._bj_concentration(
+        BeerJSON.ConcentrationType(BeerJSON.ConcentrationUnitType("no such unit"), 1))
+
+    # a gravity is read as a specific gravity, degrees Plato and Brix through the equivalence
+    # of the formulas
+    @test sort!(first.(collect(BrewQuiver._BJ_GRAVITIES))) ==
+          sort!(collect(keys(BeerJSON.unit_table(BeerJSON.GravityUnitType))))
+    for (name, unit) in BrewQuiver._BJ_GRAVITIES
+        @test BeerJSON.unit_table(BeerJSON.GravityUnitType)[name] === unit
+        x = BeerJSON.GravityType(BeerJSON.GravityUnitType(name), name == "sg" ? 1.048 : 12.0)
+        @test BrewQuiver._bj_gravity(x) ≈ (name == "sg" ? quantity(x) :
+              uconvert(u"sg", quantity(x), BrewingFormulas.DEFAULT_EQUIVALENCE)) rtol = 1e-12
+    end
+
+    # a count is a plain number, in any of the names of the unit "unit"
+    @test sort!(collect(BrewQuiver._BJ_COUNTS)) ==
+          sort!(collect(keys(BeerJSON.unit_table(BeerJSON.UnitUnitType))))
+    for name in BrewQuiver._BJ_COUNTS
+        @test BrewQuiver._bj_count(BeerJSON.UnitType(BeerJSON.UnitUnitType(name), 2)) === 2.0
+    end
+end
+
 @testset "Unsupported" begin
     @test_throws ArgumentError quietly(() -> Quiver(sample_recipe("real", "SourMash.json")))
     @test_throws ArgumentError quietly(() -> Quiver(sample_recipe("real", "IrishMoss.json")))

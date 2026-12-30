@@ -55,3 +55,7 @@ writejson("my_ingredients.json", lib)
 
 `Quiver(recipe; library = lib)` completes the additions of a recipe with the records of the
 library of the same name: the moisture of fermentables, and the attenuation of cultures.
+A library holds its ingredients by name, behind their abstract type, so this is the one part
+of the import of a recipe that works natively only, and not in the WebAssembly build (see
+"WebAssembly" in
+[CONTRIBUTING.md](https://github.com/JuliaBrewing/BrewQuiver.jl/blob/main/CONTRIBUTING.md)).
