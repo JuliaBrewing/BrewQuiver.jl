@@ -24,6 +24,11 @@ gives the module the host functions of WasmTarget's runtime that it may import (
 trace and the console for errors, and Dart's helper to make JavaScript strings of the
 module's strings).
 
+`Project.toml` pins WasmTarget to the last revision of the 0.8.2 that its `[compat]` asks
+for, instead of following `main`: `main` is 0.9 since 2026-12-30, which BeerJSON.jl does not
+allow yet, so the environment no longer resolves from it. Lift the pin once BeerJSON.jl takes
+0.9, and run all the probes again.
+
 A probe whose `args` is a vector of argument tuples is compiled once and run on every
 tuple, each result compared with native: that is how `p14` and `p15` are run on each of the
 sample documents of BeerJSON.jl that hold a recipe (all but the two whose import BrewQuiver

@@ -11,7 +11,9 @@ BeerJSON = {rev = "main", url = "https://github.com/JuliaBrewing/BeerJSON.jl"}
 BrewQuiver = {path = ".."}
 BrewingFormulas = {rev = "main", url = "https://github.com/JuliaBrewing/BrewingFormulas.jl"}
 UnitfulBrewing = {rev = "main", url = "https://github.com/JuliaBrewing/UnitfulBrewing.jl"}
-WasmTarget = {rev = "main", url = "https://github.com/GroupTherapyOrg/WasmTarget.jl"}
+# pinned to the last revision of 0.8.2, the version `[compat]` asks for: WasmTarget's
+# `main` is 0.9 since 2026-12-30, which BeerJSON.jl does not allow yet
+WasmTarget = {rev = "91dc9fbbd2bc069fb4c66eafdc790d54e3080b1d", url = "https://github.com/GroupTherapyOrg/WasmTarget.jl"}
 
 [compat]
 WasmTarget = "0.8.2"
