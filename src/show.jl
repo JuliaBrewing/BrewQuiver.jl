@@ -202,7 +202,13 @@ end
 function Base.show(io::IO, ::MIME"text/plain", q::Quiver)
     ns = nodes(q)
     as = arrows(q)
-    print(io, "Quiver with ", length(ns), " nodes and ", length(as), " arrows")
+    info = q.info
+    print(io, "Quiver ")
+    isempty(info.name) || print(io, repr(info.name), " ")
+    print(io, "with ", length(ns), " nodes and ", length(as), " arrows")
+    line = isempty(info.author) ? info.date : isempty(info.date) ? "by " * info.author :
+           info.date * ", by " * info.author
+    isempty(line) || print(io, " (", line, ")")
     for (title, members) in _groups(ns, n -> vessel(q, n), n -> isempty(predecessors(q, n)))
         print(io, "\n  ", title)
         v = startswith(title, "[") ? equipment(q, Symbol(title[2:end-1])) : nothing

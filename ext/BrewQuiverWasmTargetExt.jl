@@ -32,13 +32,23 @@ end
 WasmTarget.@wasm_overlay BrewQuiver._warn(message) = nothing
 WasmTarget.@wasm_overlay BrewQuiver._info(message) = nothing
 
-# the records of an ingredient library, which it holds behind their abstract type, by name:
-# reading one is a lookup by the type of a value at run time, so a quiver is built from a
-# recipe without a library here
-WasmTarget.@wasm_overlay function BrewQuiver._library_record(lib, T, name)
+# the record of an ingredient library that is not usable: natively, an `ArgumentError` leaves
+# it out of the library, with a warning, and other errors are thrown; this build can't read
+# the error caught, so any error leaves the record out
+WasmTarget.@wasm_overlay function BrewQuiver._made(make::F, x) where {F}
+    try
+        return make(x)
+    catch
+        return nothing
+    end
+end
+
+# the count of a culture in stock (packs, vials), which BeerJSON has no place for: it is kept
+# among the extra properties of the record, a `Dict{String, Any}` this build cannot read, so
+# a library read here has the masses and volumes of an inventory and no counts
+WasmTarget.@wasm_overlay function BrewQuiver._extra_count(extra)
     @inline
-    throw(ArgumentError("the WebAssembly build of BrewQuiver builds the quiver of a recipe " *
-                        "without an ingredient library"))
+    nothing
 end
 
 # the mash pH written to a file of quivers: natively, the warning of `mash_ph` about a

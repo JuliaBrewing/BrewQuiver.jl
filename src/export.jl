@@ -96,8 +96,8 @@ function _ibu_method(m::BitternessModel)
 end
 
 """
-    recipe(res::BrewResult, q::Quiver, product; name = string(product), author = "",
-           notes = nothing) -> BeerJSON.RecipeType
+    recipe(res::BrewResult, q::Quiver, product; name = string(product),
+           author = brewauthor(q), created = brewdate(q), notes = nothing) -> BeerJSON.RecipeType
 
 The BeerJSON recipe of a `product` (a node) of the brew `res` of `q`. BeerJSON recipes are
 linear, so the recipe holds the shares of the lots used for the product (see
@@ -107,9 +107,14 @@ procedures of the mash tun, kettle and fermentor that serve it most. Its batch s
 volume reaching the fermentors for the product, its pre-boil size the volume in the
 kettles, its efficiency the brewhouse efficiency of those fermentors, and its gravities,
 alcohol, color and carbonation those of the product, before any priming.
+
+The recipe is by the brew's [`brewauthor`](@ref) and `created` on its [`brewdate`](@ref),
+unless `author` and `created` say otherwise; its name is the product's, so that the recipes
+of several products are told apart, so pass `name = brewname(q)` for the brew's own name.
 """
 function recipe(res::BrewResult, q::Quiver, product::Symbol; name::AbstractString = string(product),
-                author::AbstractString = "", notes = nothing)
+                author::AbstractString = brewauthor(q),
+                created::AbstractString = brewdate(q), notes = nothing)
     a = attribution(res, q, product)
 
     # the ingredient additions, merged by ingredient, stage and timing
@@ -254,6 +259,7 @@ function recipe(res::BrewResult, q::Quiver, product::Symbol; name::AbstractStrin
     P(x) = BJ.PercentType{_BJI, _BJT}(uconvert(u"percent", x))
     return BJ.RecipeType{_BJI, _BJT}(
         name = name, type = type, author = author,
+        created = isempty(created) ? nothing : String(created),
         batch_size = BJ.VolumeType{_BJI, _BJT}(batch),
         efficiency = (brewhouse = P(efficiency),),
         ingredients = (fermentable_additions = fermentables,
@@ -272,17 +278,18 @@ function recipe(res::BrewResult, q::Quiver, product::Symbol; name::AbstractStrin
 end
 
 """
-    recipes(res::BrewResult, q::Quiver; products = keys of products(res, q), author = "")
+    recipes(res::BrewResult, q::Quiver; products = keys of products(res, q),
+            author = brewauthor(q), created = brewdate(q))
 
 The BeerJSON recipes of the `products` of the brew `res` of `q` (see [`recipe`](@ref)), in
 the order of the quiver.
 """
 recipes(res::BrewResult, q::Quiver; products = [n for n in res.order if isempty(successors(q, n))],
-        author::AbstractString = "") =
-    [recipe(res, q, p; author) for p in res.order if p in products]
+        author::AbstractString = brewauthor(q), created::AbstractString = brewdate(q)) =
+    [recipe(res, q, p; author, created) for p in res.order if p in products]
 
 """
-    writejson(path, res::BrewResult, q::Quiver; products = ..., author = "")
+    writejson(path, res::BrewResult, q::Quiver; products = ..., author = ..., created = ...)
 
 Writes the BeerJSON recipes of the `products` of the brew `res` of `q` (see
 [`recipes`](@ref)) to a BeerJSON document at `path`.
@@ -297,8 +304,8 @@ _beerjson(res::BrewResult, q::Quiver; kwargs...) =
     BJ.BeerJSONParser{_BJI, _BJT}(beerjson = (version = 1.0, recipes = recipes(res, q; kwargs...)))
 
 """
-    tojson(res::BrewResult, q::Quiver; products = ..., author = "", pretty = true,
-           validate = false)
+    tojson(res::BrewResult, q::Quiver; products = ..., author = ..., created = ...,
+           pretty = true, validate = false)
 
 The BeerJSON text of the recipes of the `products` of the brew `res` of `q` (see
 [`recipes`](@ref)), as [`writejson`](@ref) writes it to a file: for an interface that saves

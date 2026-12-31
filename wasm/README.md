@@ -18,7 +18,7 @@ the probes marked `gap = true`, known not to compile yet. CI runs them
 code compilable.
 
 The probes with a `String` argument are compiled through an entry taking a JavaScript
-string (`p3_js`, `p7_js`, `p9_js`, `p10_js`, `p14_js`, `p15_js`, `p16_js`), converted with
+string (`p3_js`, `p7_js`, `p9_js`, `p10_js`, `p14_js`, `p15_js`, `p16_js`, `p17_js`), converted with
 `WasmTarget.from_js_string`. The Node runner (`run.mjs`)
 gives the module the host functions of WasmTarget's runtime that it may import (a stack
 trace and the console for errors, and Dart's helper to make JavaScript strings of the
@@ -30,9 +30,9 @@ allow yet, so the environment no longer resolves from it. Lift the pin once Beer
 0.9, and run all the probes again.
 
 A probe whose `args` is a vector of argument tuples is compiled once and run on every
-tuple, each result compared with native: that is how `p14`, `p15` and `p16` are run on each
-of the sample documents of BeerJSON.jl that hold a recipe (all but the two whose import BrewQuiver
-refuses, see `test/beerjson.jl`).
+tuple, each result compared with native: that is how `p14`, `p15`, `p16` and `p17` are run on
+each of the sample documents of BeerJSON.jl that hold a recipe (all but the two whose import
+BrewQuiver refuses, see `test/beerjson.jl`).
 
 The probe `session` holds a quiver between calls, as a GUI does: its entries in `probes.jl`
 (`session_load`, `session_input`, `session_set`, `session_result`) read the parti-gyle of
@@ -58,3 +58,4 @@ as one module and runs a sequence of calls in Node and natively, comparing every
 | `p14(json)` | a digest of the quiver of the first recipe of the BeerJSON document `json`, imported as a web version does it: the host reads the file as text, `BeerJSON.fromjsontext` reads the document and `Quiver` builds the quiver |
 | `p15(json)` | the same recipe calibrated to its brewhouse efficiency and brewed: a digest of the quiver, of that efficiency and of the volume, OG, alcohol, bitterness and colour of `:chilled`, `:fermentor` and `:beer` |
 | `p16(json)` | what each lot of that recipe gives to its beer (`contributions`): a digest of the extract, the colour units and the iso-alpha acids of every lot, and of their shares |
+| `p17(lib_json, json)` | the same recipe imported with the ingredient library of the document `lib_json`, which completes what its additions do not carry: a digest of the quiver, of the size of the library and of the OG and alcohol of its beer |

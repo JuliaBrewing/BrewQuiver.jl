@@ -5,9 +5,9 @@ using BrewQuiver; include(joinpath(pkgdir(BrewQuiver), "docs", "quivers.jl"))
 q = single_batch()
 ```
 
-A [`Library`](@ref) holds ingredients by name, with what is in stock. It is loaded from the
-fermentable, hop and culture records of BeerJSON files (with their inventory), or built
-with `push!`:
+A [`Library`](@ref) holds ingredients by name, with what is in stock: the fermentables, the
+hops and the cultures each in a container of their own. It is loaded from the fermentable,
+hop and culture records of BeerJSON files (with their inventory), or built with `push!`:
 
 ```@example lib
 lib = Library()
@@ -54,8 +54,11 @@ writejson("my_ingredients.json", lib)
 ```
 
 `Quiver(recipe; library = lib)` completes the additions of a recipe with the records of the
-library of the same name: the moisture of fermentables, and the attenuation of cultures.
-A library holds its ingredients by name, behind their abstract type, so this is the one part
-of the import of a recipe that works natively only, and not in the WebAssembly build (see
-"WebAssembly" in
+library of the same name: the moisture of fermentables, the form of hops added without one,
+and the attenuation of cultures. A library is also read from the text of a document
+(`Library(BeerJSON.fromjsontext(BeerJSONParser, text))`), without a file system, and that
+whole path compiles to WebAssembly, so a web version imports a recipe with a library too.
+The counts of yeast packs of an inventory are the one part of a library that works natively
+only: BeerJSON has no place for them, so they are kept among the extra properties of a
+culture record, which the WebAssembly build cannot read (see "WebAssembly" in
 [CONTRIBUTING.md](https://github.com/JuliaBrewing/BrewQuiver.jl/blob/main/CONTRIBUTING.md)).

@@ -83,6 +83,7 @@ export Transfer, Drain, MashRest, Boil, Chill, Ferment, Prime, Carbonate, primin
 export Quiver, Node, add!, connect!, disconnect!, remove!, rename!, nodes, arrows, vessel, vessel!, vessels
 export Vessel, equip!, unequip!, equipment, overfilled
 export predecessors, successors, descendants, nodeview
+export brewname, brewname!, brewauthor, brewauthor!, brewdate, brewdate!
 
 # brewing
 export brew, rebrew!, BrewResult, Models, GravityModel, NodeResult, ArrowResult, leftover, leftovers, released

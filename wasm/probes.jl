@@ -51,6 +51,9 @@ function build_quiver(pale_kg::Float64)
     connect!(q, [:priming_sugar] => :bottling)
     connect!(q, :beer => :bottling, Drain())
     connect!(q, :bottling => :bottles, Prime(sugar = CornSugar()))
+    brewname!(q, "Single batch")
+    brewauthor!(q, "BrewQuiver")
+    brewdate!(q, "2026-05-08")
     return q
 end
 
@@ -181,10 +184,11 @@ function recipe_of(json::String)
     return rs === nothing || isempty(rs) ? nothing : first(rs)
 end
 
-# a digest of a quiver: the number of its nodes and arrows, and the label, volume, mass and
-# temperature of each node
+# a digest of a quiver: the number of its nodes and arrows, the brew's own name, author and
+# date, and the label, volume, mass and temperature of each node
 function quiver_digest(q::Quiver)
     h = _hash(_hash(_FNV, Float64(length(nodes(q)))), Float64(length(arrows(q))))
+    h = _hash(_hash(_hash(h, brewname(q)), brewauthor(q)), brewdate(q))
     for n in nodes(q)
         c = q[n].initial
         h = _hash(_hash(h, String(n)), ustrip(u"L", volume(c)))
@@ -236,9 +240,27 @@ function p16(json::String)
     return _finish(h)
 end
 
+# The import completed by an ingredient library, read from the text of another document, as
+# a web version does it: the records of the library complete what the recipe does not carry
+# (the moisture of a fermentable, the form of a hop, the attenuation of a culture).
+function p17(lib_json::String, json::String)
+    lib = Library(BeerJSON.fromjsontext(BeerJSON.BeerJSONParser, lib_json))
+    r = recipe_of(json)
+    r === nothing && return 0.0
+    q = Quiver(r; library = lib)
+    res = brew(q)
+    h = _hash(quiver_digest(q), Float64(length(lib)))
+    c = res[:beer]
+    h = _hash(h, ustrip(u"sg", original_gravity(c)))
+    h = _hash(h, ustrip(u"percent", abv(c)))
+    return _finish(h)
+end
+
 p14_js(json::WasmTarget.WasmExternRef) = p14(WasmTarget.from_js_string(json))
 p15_js(json::WasmTarget.WasmExternRef) = p15(WasmTarget.from_js_string(json))
 p16_js(json::WasmTarget.WasmExternRef) = p16(WasmTarget.from_js_string(json))
+p17_js(lib_json::WasmTarget.WasmExternRef, json::WasmTarget.WasmExternRef) =
+    p17(WasmTarget.from_js_string(lib_json), WasmTarget.from_js_string(json))
 
 # The texts of the sample documents of BeerJSON.jl that hold a recipe, which the probes of the
 # importer are run on. Two are left out, whose quiver the importer refuses (see
@@ -258,6 +280,25 @@ function recipe_texts()
     return out
 end
 const RECIPE_TEXTS = recipe_texts()
+
+# The BeerJSON document of an ingredient library, written by BrewQuiver itself: the records
+# of ingredients of the sample recipes, with what their additions do not carry (the moisture
+# and distilled water pH of a fermentable, the form of a hop, the attenuation of a culture).
+# Its stock is a mass or a volume: the counts of an inventory are native only (see
+# `_extra_count` in src/library.jl).
+function library_json()
+    lib = Library()
+    push!(lib, Fermentable("Pilsner (2 Row) Ger"; yield = 81u"percent", color = 2u"°L",
+                           moisture = 8u"percent", di_ph = 5.7); stock = 25u"kg")
+    push!(lib, Fermentable("Vienna Malt"; yield = 78u"percent", color = 3.5u"°L",
+                           moisture = 6u"percent", di_ph = 5.6))
+    push!(lib, Hop("Hallertauer"; alpha = 4.8u"percent", form = :leaf); stock = 200u"g")
+    push!(lib, Culture("German Ale"; attenuation = 80u"percent"); stock = 0.5u"L")
+    path = tempname() * ".json"
+    writejson(path, lib)
+    return read(path, String)
+end
+const LIBRARY_JSON = library_json()
 
 # A session, as a GUI holds one: the parti-gyle of examples/fullers_partigyle.jl, read from
 # its file of quivers, then edited and brewed again. Its entries share a state, the quiver
@@ -395,4 +436,6 @@ const PROBES = [
      args = [(t,) for t in RECIPE_TEXTS], gap = false),
     (name = "p16", f = p16, js = p16_js, types = (String,),
      args = [(t,) for t in RECIPE_TEXTS], gap = false),
+    (name = "p17", f = p17, js = p17_js, types = (String, String),
+     args = [(LIBRARY_JSON, t) for t in RECIPE_TEXTS], gap = false),
 ]

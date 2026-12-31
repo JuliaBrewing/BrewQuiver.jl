@@ -14,8 +14,27 @@ q = readjson(Quiver, "bitter.quiver.json")
 ```
 
 Both also take an `IO` instead of a path. The file keeps the whole quiver, the order of
-construction of its nodes, its equipment and the [`nodeview`](@ref)s, so that a quiver read
-back brews exactly as the original.
+construction of its nodes, its equipment, the [`nodeview`](@ref)s and the brew's own name,
+author and date, so that a quiver read back brews exactly as the original.
+
+## The brew's line
+
+A quiver holds the brew's own [`brewname`](@ref), [`brewauthor`](@ref) and
+[`brewdate`](@ref), each free text, empty when not given:
+
+```@example files
+q = single_batch()
+brewname!(q, "Summer bitter")
+brewauthor!(q, "Ricardo Rosa")
+brewdate!(q, "2026-05-08")
+q
+```
+
+The date is the day of the brew, written in the ISO 8601 form `"2026-05-08"` (a
+`Dates.Date` is written as such a text); the author is one line, so several brewers are
+separated by the caller, as `"Alice, Bob"`. The files of quivers keep the three, under
+`"brew"` in the metadata of the graph, and the import of a BeerJSON recipe takes them from
+the recipe (its name, its author with its coauthor after it, and its `created` date).
 
 ## Values for other readers
 
@@ -60,12 +79,14 @@ The document is a JGF graph:
 
 - `"graph"`: `"type": "brewquiver"`, `"directed": true`, and
   - `"metadata"`:
-    - `"format": "BrewQuiver"`, `"format_version"` (3; a newer version is refused by older
-      readers; files of version 2, which have the `temperature` of each liquid instead of
-      its `heat` and no `solids_heat` in the contents, and of version 1, which also named
-      `Liquid` and `Addition` `Liquor` and `Portion`, are still read: the temperatures
-      become heats, and the solids are at the temperature of their liquid),
-      `"brewquiver_version"`;
+    - `"format": "BrewQuiver"`, `"format_version"` (4; a newer version is refused by older
+      readers; files of version 3, which have no `"brew"`, of version 2, which also have the
+      `temperature` of each liquid instead of its `heat` and no `solids_heat` in the
+      contents, and of version 1, which also named `Liquid` and `Addition` `Liquor` and
+      `Portion`, are still read: the quiver has no name, the temperatures become heats, and
+      the solids are at the temperature of their liquid), `"brewquiver_version"`;
+    - `"brew"` (optional): the `"name"`, the `"author"` and the `"date"` of the brew, each
+      written when it is not empty;
     - `"ingredients"`: `"fermentables"`, `"hop_varieties"` and `"cultures"`, as BeerJSON
       catalogue records (`FermentableType`, `VarietyInformation`, `CultureInformation`),
       by name. The buffering of a fermentable is an extra property, `"buffering"`. Two

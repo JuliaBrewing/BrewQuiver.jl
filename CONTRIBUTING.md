@@ -20,14 +20,20 @@ fails when a probe no longer compiles or its result differs from native.
 
 The import of a BeerJSON recipe is on that path from the text of the document: BeerJSON.jl
 reads it with `fromjsontext` and `Quiver(r::BeerJSON.RecipeType; ...)` builds the quiver,
-without a file system (the probes `p14` and `p15`). Two things of that importer are native
-only. An `ingredient library` is a `Dict{String, AbstractIngredient}`, read by a lookup the
-build cannot resolve, so `Quiver(recipe; library)` has an overlay in the extension that
-throws; and the quantities of the document are read by the tables of `src/beerjson.jl`
-(`_bj_volume`, `_bj_mass`, ... , one function per dimension, each returning one concrete
-type), not by `BeerJSON.quantity`, whose Unitful extension holds the units in a
+without a file system (the probes `p14` and `p15`), with an ingredient library read from
+the text of another document (`p17`). A [`Library`](src/library.jl) holds the fermentables,
+the hops and the cultures each in a `Dict` of its own, read by a method of its own
+(`_library_fermentable`, `_library_hop`, `_library_culture` in `src/beerjson.jl`), and the
+stock in a `Stock`, one type for a mass, a volume or a count: a container of values behind
+their abstract type, or of `Any`, would be a lookup the build cannot resolve. One thing of
+that importer is native only: the quantities of the document are read by the tables of
+`src/beerjson.jl` (`_bj_volume`, `_bj_mass`, ... , one function per dimension, each returning
+one concrete type), not by `BeerJSON.quantity`, whose Unitful extension holds the units in a
 `Dict{String, Any}` keyed by the type of the record. The tables mirror BeerJSON's own
-(`BeerJSON.unit_table`), and the tests check them against it.
+(`BeerJSON.unit_table`), and the tests check them against it. The counts of yeast packs of
+an inventory are native only too: BeerJSON has no place for them, so a library writes them
+among the extra properties of a culture record, a `Dict{String, Any}` the build cannot read
+(`_extra_count` has an overlay in the extension that returns nothing).
 
 The BeerJSON export (`recipe`, `recipes`, `writejson(path, res, q)` and `tojson(res, q)`) is
 not on that path, although BeerJSON.jl writes a document in the browser since its 0.0.3: the
