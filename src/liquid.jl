@@ -27,6 +27,7 @@ const LKgQ = typeof(1.0u"L/kg")
 
 const ETHANOL_DENSITY_20C = 0.78924u"kg/L"   # CRC Handbook of Chemistry and Physics
 const ETHANOL_PER_CO2 = 46.068 / 44.0095 # equimolar ethanol and CO₂ in alcoholic fermentation
+const EXTRACT_PER_ETHANOL = 2.0665       # g of extract per g of ethanol, by Balling (`_extracts`)
 
 # A carbonation level, in volumes of CO₂ (`volsCO2`). A level in `vols`, volumes of
 # dissolved gas of any kind, does not say which gas, and is rejected.
@@ -314,6 +315,11 @@ by Balling's relations. For a blend, the original gravity of the blend.
 """
 original_gravity(l::Liquid; eq = DEFAULT_MODELS.gravity) =
     _on_gravity(x -> specific_gravity(_extracts(l)[1] * u"°P"; eq = x), eq)
+
+# The extract behind the original gravity of a liquid: the extract it holds plus the extract
+# its ethanol was made from, the numerator of Balling's original extract above. Fermentation
+# conserves it, so it is what the original gravity of a beer is made of.
+_extract_equivalent(l::Liquid) = l.extract + EXTRACT_PER_ETHANOL * l.alcohol
 
 BrewingFormulas.real_extract(l::Liquid) = _extracts(l)[2] * u"°P"
 

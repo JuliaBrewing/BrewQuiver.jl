@@ -170,11 +170,20 @@ end
 
 # Dissolution of fermentables: their moisture joins the water, the fraction `conversion`
 # of their potential extract dissolves, with their color (lb × °L), and the rest is residue.
+
+# the extract and the color units (lb × °L) a fermentable gives to the liquid when the
+# fraction `conversion` of its potential extract dissolves
+function _dissolved(p::Addition{Fermentable, KgQ}, conversion)
+    f, m = p.ingredient, p.amount
+    return conversion * potential_extract(m, f.yield; moisture = f.moisture),
+           ustrip(u"lb", m) * ustrip(u"°L", f.color)
+end
+
 function _dissolve(p::Addition{Fermentable, KgQ}, conversion)
     f, m = p.ingredient, p.amount
-    e = conversion * potential_extract(m, f.yield; moisture = f.moisture)
+    e, color = _dissolved(p, conversion)
     w = m * f.moisture
-    l = Liquid(; water = w, extract = e, color = ustrip(u"lb", m) * ustrip(u"°L", f.color))
+    l = Liquid(; water = w, extract = e, color = color)
     return l, Residue(m - w - e, grist(p))
 end
 
@@ -268,35 +277,56 @@ end
 transform(b::Boil, c::Contents, models) =
     _on_gravity(e -> _on_bitterness(bm -> _boil(b, c, bm, e), models.bitterness), models.gravity)
 
-# the boil, with the equivalence between sugar content and specific gravity resolved: `eq` is
-# one model here, and so are the quantities it is passed in
+# The boil, with the equivalence between sugar content and specific gravity resolved: `eq` is
+# one model here, and so are the quantities it is passed in.
+
+# the liquid after the water the boil `b` evaporates from it (never more than the water
+# there is) and the CO₂ it drives off, with that mass of water
+function _evaporated(b::Boil, l::Liquid, eq)
+    rate = something(b.evaporation, DEFAULT_EVAPORATION)
+    w = min(_kg(evaporated_volume(volume(l; eq), rate, b.time)), l.water)
+    boiled = Liquid(l.water - w, l.extract, l.alcohol, l.isoalpha, l.color, 0.0u"g", 0.0u"kJ",
+                    l.minerals)
+    return boiled, w
+end
+
+# the mean of the gravities before and after the boil `b` of the contents `c`, the gravity
+# its hops isomerize at
+function _boil_gravity(b::Boil, c::Contents, eq)
+    before = _dissolve_soluble(c).liquid
+    after, _ = _evaporated(b, before, eq)
+    return (gravity(before; eq) + gravity(after; eq)) / 2
+end
+
+# the iso-alpha acids the hop addition `s` gives in the boil `b`, at its mean gravity `gavg`:
+# its own time in the boil and in the stand, with the factor of its form
+function _isomerized(s::Addition{Hop, KgQ}, b::Boil, bitterness::BitternessModel, gavg, eq)
+    h = s.ingredient
+    boil, stand = _boil_times(s.timing, b)
+    f = iszero(b.stand) ? 0.0 : isomerization_factor(b.stand_temperature)
+    return isomerized_alpha_acids(bitterness, s.amount, h.alpha, gavg, boil + f * stand;
+                                  factor = hop_form_factor(h), eq)
+end
+
 function _boil(b::Boil, c::Contents, bitterness::BitternessModel, eq)
     c = _dissolve_soluble(c)
     before = c.liquid
-    rate = something(b.evaporation, DEFAULT_EVAPORATION)
-    # (never more than the water there is)
-    evaporated = min(_kg(evaporated_volume(volume(before; eq), rate, b.time)), before.water)
-    after = Liquid(before.water - evaporated, before.extract, before.alcohol, before.isoalpha,
-                   before.color, 0.0u"g", 0.0u"kJ", before.minerals)
+    after, evaporated = _evaporated(b, before, eq)
     gavg = (gravity(before; eq) + gravity(after; eq)) / 2
     isoalpha = 0.0u"mg"
     rest = AbstractSolid[]
-    f = iszero(b.stand) ? 0.0 : isomerization_factor(b.stand_temperature)
     for s in c.solids
         if s isa Addition{Hop, KgQ}
-            h = s.ingredient
-            boil, stand = _boil_times(s.timing, b)
-            iso = isomerized_alpha_acids(bitterness, s.amount, h.alpha, gavg,
-                                         boil + f * stand; factor = hop_form_factor(h), eq)
+            iso = _isomerized(s, b, bitterness, gavg, eq)
             isoalpha += iso
             push!(rest, HopMatter(s.amount - uconvert(u"kg", iso)))
         else
             push!(rest, s)
         end
     end
-    after = with_temperature(after + Liquid(; isoalpha),
-                             iszero(b.stand) ? 100.0u"°C" : b.stand_temperature)
-    return Contents(after, rest), _released(evaporated, before.co2)
+    boiled = with_temperature(after + Liquid(; isoalpha),
+                              iszero(b.stand) ? 100.0u"°C" : b.stand_temperature)
+    return Contents(boiled, rest), _released(evaporated, before.co2)
 end
 
 """
@@ -395,9 +425,14 @@ end
 Prime(; sugar::AbstractPrimingSugar = CornSugar(), time = 14u"d") =
     Prime(sugar, uconvert(u"d", float(time)))
 
+# the CO₂ and the ethanol the mass `m` of the priming `sugar` gives
+function _priming_yield(sugar::AbstractPrimingSugar, m::KgQ)
+    co2 = uconvert(u"g", co2_yield(sugar) * m)
+    return co2, uconvert(u"kg", ETHANOL_PER_CO2 * co2)
+end
+
 function _prime(l::Liquid, s::KgQ, sugar)
-    co2 = uconvert(u"g", co2_yield(sugar) * s)
-    alcohol = uconvert(u"kg", ETHANOL_PER_CO2 * co2)
+    co2, alcohol = _priming_yield(sugar, s)
     water = s - alcohol - uconvert(u"kg", co2)
     return Liquid(l.water + water, l.extract, l.alcohol + alcohol, l.isoalpha, l.color,
                   l.co2 + co2, l.heat, l.minerals)

@@ -40,7 +40,8 @@ crystal ─┼─▶ mash ─MashRest─▶ rested ─Drain─▶ kettle ─Boil
 - **Water chemistry**: mineral profiles, salts and acids, residual alkalinity, mash pH.
 - **Timeline** of the brew day and the fermentation, per vessel.
 - **Targets**: solve the amounts and settings that give a gravity, a bitterness, a volume.
-- **Provenance**: the share of every lot in every product.
+- **Provenance**: the share of every lot in every product, and what each of them
+  contributes of its extract, its colour and its bitterness.
 - **BeerJSON**: import recipes as quivers, export quivers as recipes, ingredient libraries
   with inventory, with [BeerJSON.jl](https://github.com/JuliaBrewing/BeerJSON.jl).
 - **Files of quivers** in the JSON Graph Format, with the ingredients as BeerJSON records.

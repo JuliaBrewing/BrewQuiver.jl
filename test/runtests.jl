@@ -657,6 +657,101 @@ end
     @test 0 < a[:mash1] < 0.5
 end
 
+# the contributions of a product add up to what the brew computes for it: the extract behind
+# its original gravity, the color units of its liquid and its iso-alpha acids; and the shares
+# of each measure the product has add up to 1
+function contributions_add_up(res, q, product)
+    cs = contributions(res, q, product)
+    l = liquid(res[product])
+    totals = (extract_equivalent(l), l.color, l.isoalpha)
+    sums = (sum(c -> c.extract, cs), sum(c -> c.color, cs), sum(c -> c.isoalpha, cs))
+    shares = (sum(c -> c.extract_share, cs), sum(c -> c.color_share, cs),
+              sum(c -> c.isoalpha_share, cs))
+    return all(sums .≈ totals) &&
+           all(iszero(t) ? s == 0 : s ≈ 1 for (s, t) in zip(shares, totals))
+end
+
+@testset "Contributions" begin
+    # a single batch: one contribution per lot, in the order of the brew, and the shares of
+    # each measure adding up to 1
+    q = single_batch()
+    res = brew(q)
+    cs = contributions(res, q, :bottles)
+    @test [c.lot for c in cs] == [:pale, :crystal, :goldings, :yeast, :strike_water,
+                                  :sparge_water, :priming_sugar]
+    @test contributions_add_up(res, q, :bottles)
+    @test_throws ArgumentError contributions(res, q, :nowhere)
+
+    by_lot = Dict(c.lot => c for c in cs)
+    # the grain gives the extract and the color, the hops the bitterness, and each of them
+    # nothing of what the other gives
+    @test by_lot[:pale].extract > by_lot[:crystal].extract > 0u"kg"
+    @test by_lot[:crystal].color > by_lot[:pale].color > 0        # 60 °L against 3 °L
+    @test by_lot[:goldings].isoalpha_share ≈ 1
+    @test iszero(by_lot[:goldings].extract) && iszero(by_lot[:goldings].color)
+    @test by_lot[:goldings].extract_share == 0 && by_lot[:goldings].color_share == 0
+    @test iszero(by_lot[:pale].isoalpha) && by_lot[:pale].isoalpha_share == 0
+    @test all(iszero(by_lot[l].extract) for l in (:yeast, :strike_water, :sparge_water))
+    # the priming sugar gives the extract behind the alcohol it makes in the bottle
+    primed = BrewQuiver.ETHANOL_PER_CO2 * BrewingFormulas.co2_yield(CornSugar()) * 110u"g"
+    @test by_lot[:priming_sugar].extract ≈ 2.0665 * primed
+
+    # a contribution is not a share: every lot is used whole here, and they give very
+    # different parts of the extract and of the color
+    @test shares(res, q, :bottles)[:crystal] ≈ 1
+    @test by_lot[:crystal].extract_share < 0.1 < by_lot[:crystal].color_share
+
+    # a dry hop gives no iso-alpha acids: it is not boiled
+    citra = Hop("Citra"; alpha = 12u"percent")
+    q = single_batch()
+    add!(q, :dry_hops, citra => 100u"g")
+    connect!(q, :dry_hops => :fermentor, Transfer(; remaining = 3u"d"))
+    res = brew(q)
+    dry = Dict(c.lot => c for c in contributions(res, q, :bottles))
+    @test iszero(dry[:dry_hops].isoalpha) && dry[:dry_hops].isoalpha_share == 0
+    @test dry[:goldings].isoalpha_share ≈ 1
+    @test contributions_add_up(res, q, :bottles)
+
+    # a lot that does not reach the product gives 0 of everything: a malt mashed apart,
+    # which gives all of the extract of the product it does make
+    q = single_batch()
+    add!(q, :other_malt, crystal => 1u"kg")
+    add!(q, :other_water, water(4u"L"; temperature = 70u"°C"))
+    add!(q, :other_mash, :other_rested; vessel = :other_tun)
+    connect!(q, [:other_water, :other_malt] => :other_mash)
+    connect!(q, :other_mash => :other_rested, MashRest(temperature = 67u"°C"))
+    res = brew(q)
+    apart = Dict(c.lot => c for c in contributions(res, q, :bottles))
+    @test iszero(apart[:other_malt].extract) && iszero(apart[:other_malt].color) &&
+          iszero(apart[:other_malt].isoalpha)
+    @test (apart[:other_malt].extract_share, apart[:other_malt].color_share,
+           apart[:other_malt].isoalpha_share) == (0.0, 0.0, 0.0)
+    @test contributions_add_up(res, q, :bottles)
+    own = Dict(c.lot => c for c in contributions(res, q, :other_rested))
+    @test own[:other_malt].extract_share ≈ 1 && own[:other_malt].color_share ≈ 1
+    @test iszero(own[:pale].extract) && iszero(own[:goldings].isoalpha)
+    @test contributions_add_up(res, q, :other_rested)
+
+    # the parti-gyle of examples/fullers_partigyle.jl: each beer has its own contributions,
+    # and each of them adds up to that beer
+    m = Module(:FullersContributions)
+    redirect_stdout(devnull) do
+        Base.include(m, joinpath(@__DIR__, "..", "examples", "fullers_partigyle.jl"))
+    end
+    pq = Base.invokelatest(getproperty, m, :q)
+    pres = Base.invokelatest(getproperty, m, :res)
+    beers = (:barley_wine, :esb, :pale_ale, :bitter)
+    @test all(contributions_add_up(pres, pq, b) for b in beers)
+    byb = Dict(b => Dict(c.lot => c for c in contributions(pres, pq, b)) for b in beers)
+    # the first gyle is the strongest, so the grists give more extract to the beers it makes
+    @test byb[:barley_wine][:grist1_1].extract > byb[:bitter][:grist1_1].extract
+    # the hops are one lot, boiled in the three coppers: all the bitterness of every beer
+    @test all(byb[b][:goldings].isoalpha_share ≈ 1 for b in beers)
+    # the invert sugar goes to the first copper, whose gyle is blended into two of the beers
+    @test byb[:barley_wine][:invert].extract > 0u"kg" && byb[:esb][:invert].extract > 0u"kg"
+    @test iszero(byb[:bitter][:invert].extract) && iszero(byb[:pale_ale][:invert].extract)
+end
+
 @testset "Export to BeerJSON" begin
     q = single_batch()
     res = brew(q)
