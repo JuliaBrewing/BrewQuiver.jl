@@ -165,6 +165,8 @@ Solution
 ```@docs
 attribution
 shares
+contributions
+Contribution
 ```
 
 ## BeerJSON

@@ -96,7 +96,7 @@ export recipe, recipes, readjson, writejson, tojson, write_beerjson
 export Library, stock, stock!, lookup, requirements, shortages, consume!
 
 # provenance
-export attribution, shares
+export attribution, shares, contributions, Contribution
 
 # timeline
 export duration, timeline, Timeline, Interval, makespan, overlaps, vesselchart

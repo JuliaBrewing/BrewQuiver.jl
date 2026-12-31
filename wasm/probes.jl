@@ -220,8 +220,25 @@ function p15(json::String)
     return _finish(h)
 end
 
+# what each lot of that recipe gives to its beer (`contributions`): a digest of the extract,
+# the colour units and the iso-alpha acids of each lot, and of their shares
+function p16(json::String)
+    r = recipe_of(json)
+    r === nothing && return 0.0
+    q = Quiver(r; calibration = BrewhouseEfficiency())
+    res = brew(q)
+    h = _FNV
+    for x in contributions(res, q, :beer)
+        h = _hash(_hash(h, String(x.lot)), ustrip(u"kg", x.extract))
+        h = _hash(_hash(h, x.color), ustrip(u"mg", x.isoalpha))
+        h = _hash(_hash(_hash(h, x.extract_share), x.color_share), x.isoalpha_share)
+    end
+    return _finish(h)
+end
+
 p14_js(json::WasmTarget.WasmExternRef) = p14(WasmTarget.from_js_string(json))
 p15_js(json::WasmTarget.WasmExternRef) = p15(WasmTarget.from_js_string(json))
+p16_js(json::WasmTarget.WasmExternRef) = p16(WasmTarget.from_js_string(json))
 
 # The texts of the sample documents of BeerJSON.jl that hold a recipe, which the probes of the
 # importer are run on. Two are left out, whose quiver the importer refuses (see
@@ -375,5 +392,7 @@ const PROBES = [
     (name = "p14", f = p14, js = p14_js, types = (String,),
      args = [(t,) for t in RECIPE_TEXTS], gap = false),
     (name = "p15", f = p15, js = p15_js, types = (String,),
+     args = [(t,) for t in RECIPE_TEXTS], gap = false),
+    (name = "p16", f = p16, js = p16_js, types = (String,),
      args = [(t,) for t in RECIPE_TEXTS], gap = false),
 ]

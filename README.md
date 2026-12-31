@@ -145,6 +145,27 @@ contents that goes into making the product, following the liquid, with what is l
 (spent grain, trub, yeast cake) allocated to the products it serves. In a parti-gyle, the
 shares of each lot among the beers add up to what was used of it.
 
+`contributions(res, q, product)` gives what each lot *gives* the product, which is another
+thing: a lot can be used whole and still give only part of the extract, and two lots used
+alike can give very different colour. It returns a `Contribution` per lot, with the extract
+it gives the product's liquid (before fermentation: the extract behind the original
+gravity), the colour units (lb × °L) and the iso-alpha acids, each with its share of the
+product's total.
+
+```julia
+for c in contributions(res, q, :bottles)
+    println(c.lot, ": ", round(100c.extract_share; digits = 1), "% of the extract, ",
+            round(100c.color_share; digits = 1), "% of the colour, ",
+            round(100c.isoalpha_share; digits = 1), "% of the bitterness")
+end
+```
+
+The contributions are exact: the extract adds up to the extract behind the original gravity
+of the product, the colour units to the `color` of its liquid and the iso-alpha acids to its
+`isoalpha`, so that its bitterness in IBU is the sum of the IBU each lot gives. A lot that
+gives nothing of a measure — a hop of extract, a malt of iso-alpha acids, a dry hop of
+bitterness — gives 0, and so does a lot that does not reach the product.
+
 BeerJSON recipes are linear, so a quiver is exported as one recipe per product, holding the
 shares of its lots: `recipe(res, q, product)`, `recipes(res, q)`, and
 `writejson(path, res, q)` for a BeerJSON document. A recipe exported from a quiver and
