@@ -5,6 +5,7 @@ using BrewingFormulas
 using BrewQuiver
 using BeerJSON: BeerJSON
 using Logging: NullLogger, with_logger
+using Dates: Date
 
 # a model and an equivalence of one's own, for the extension points of `Models`
 struct OwnBitterness <: BrewingFormulas.BitternessModel end
@@ -474,6 +475,23 @@ end
     @test rename!(q, :boiler, :boiler) === q
     rename!(q, :boiler, :kettle)
     @test sprint(io -> writejson(io, q)) == doc
+
+    # the brew's own name, author and date: free text, empty until they are given
+    q = single_batch()
+    @test (brewname(q), brewauthor(q), brewdate(q)) == ("", "", "")
+    @test brewname!(q, "Summer bitter") === q
+    brewauthor!(q, "Alice, Bob")
+    brewdate!(q, "2026-05-08")
+    @test (brewname(q), brewauthor(q), brewdate(q)) == ("Summer bitter", "Alice, Bob", "2026-05-08")
+    shown = sprint(show, MIME"text/plain"(), q)
+    @test occursin("Quiver \"Summer bitter\" with 17 nodes and 18 arrows (2026-05-08, by Alice, Bob)",
+                   shown)
+    brewauthor!(q, "")
+    @test occursin("arrows (2026-05-08)", sprint(show, MIME"text/plain"(), q))
+    # anything that prints as a date, such as a `Dates.Date`
+    @test brewdate(brewdate!(q, Date(2026, 5, 8))) == "2026-05-08"
+    # a SubString is taken as the text it is
+    @test brewname(brewname!(q, split("Summer bitter ", " ")[1])) === "Summer"
 end
 
 @testset "Rebrew" begin
@@ -758,6 +776,20 @@ end
     r = recipe(res, q, :bottles; name = "Bitter", author = "BrewQuiver")
     @test isempty(BeerJSON.violations(r))
     @test r.name == "Bitter" && r.type.value == "all grain"
+    @test r.author == "BrewQuiver" && r.created === nothing
+
+    # the author and the date of the recipe are the brew's own, unless they are given
+    named = single_batch()
+    brewname!(named, "Summer bitter")
+    brewauthor!(named, "Alice")
+    brewdate!(named, "2026-05-08")
+    nres = brew(named)
+    own = recipe(nres, named, :bottles)
+    @test own.name == "bottles" && own.author == "Alice" && own.created == "2026-05-08"
+    @test isempty(BeerJSON.violations(own))
+    @test recipe(nres, named, :bottles; name = brewname(named)).name == "Summer bitter"
+    @test all(x.author == "Alice" && x.created == "2026-05-08" for x in recipes(nres, named))
+    @test recipe(nres, named, :bottles; author = "Bob").author == "Bob"
     @test BeerJSON.quantity(r.batch_size) ≈ volume(res[:fermentor])
     @test BeerJSON.quantity(r.boil.pre_boil_size) ≈ volume(res[:kettle])
     @test ustrip(BeerJSON.quantity(r.efficiency.brewhouse)) / 100 ≈ brewhouse_efficiency(res, q)
@@ -1469,7 +1501,7 @@ end
     # a JGF document, with BeerJSON records of the ingredients and the values of the brew
     doc = BrewQuiver.JSON.parsefile(path)
     g = doc["graph"]
-    @test g["directed"] && g["metadata"]["format_version"] == 3
+    @test g["directed"] && g["metadata"]["format_version"] == 4
     @test length(g["nodes"]) == length(nodes(q)) && length(g["edges"]) == length(arrows(q))
     @test Set(x["name"] for x in g["metadata"]["ingredients"]["fermentables"]) ==
           Set(["Pale ale malt", "Crystal 60", "Corn sugar", "Roast barley"])
@@ -1540,10 +1572,10 @@ end
     add!(odd, :whirled)
     connect!(odd, :bottles => :whirled, Whirlpool())
     @test_throws ArgumentError writejson(IOBuffer(), odd)                 # not registered
-    newer = replace(s, r"\"format_version\": *3" => "\"format_version\": 99")
+    newer = replace(s, r"\"format_version\": *4" => "\"format_version\": 99")
     # version 1 of the format, with `Liquor` and `Portion`, is still read
     old = replace(s, "\"Liquid\"" => "\"Liquor\"", "\"Addition\"" => "\"Portion\"",
-                  "\"liquid\":" => "\"liquor\":", r"\"format_version\": *3" => "\"format_version\": 1")
+                  "\"liquid\":" => "\"liquor\":", r"\"format_version\": *4" => "\"format_version\": 1")
     @test occursin("\"Portion\"", old) && occursin("\"liquor\":", old)
     @test samebrew(q, readjson(Quiver, IOBuffer(old)))
     @test_throws ArgumentError readjson(Quiver, IOBuffer(newer))
@@ -1560,9 +1592,31 @@ end
     @test heat_balanced(brew(q2), q2)
     # and written again in the current version
     d = BrewQuiver.JSON.parse(sprint(io -> writejson(io, q2)))
-    @test d["graph"]["metadata"]["format_version"] == 3
+    @test d["graph"]["metadata"]["format_version"] == 4
     @test d["graph"]["nodes"]["strike_water"]["metadata"]["initial"]["liquid"]["heat"]["unit"] == "kJ"
     @test_throws ArgumentError readjson(Quiver, IOBuffer("{\"nodes\": {}}"))
+
+    # the brew's name, author and date: kept by the file, and written only when given
+    @test !occursin("\"brew\"", s)
+    named = single_batch()
+    brewname!(named, "Summer bitter")
+    brewauthor!(named, "Alice, Bob")
+    brewdate!(named, "2026-05-08")
+    text = sprint(io -> writejson(io, named))
+    @test BrewQuiver.JSON.parse(text)["graph"]["metadata"]["brew"] ==
+          Dict("name" => "Summer bitter", "author" => "Alice, Bob", "date" => "2026-05-08")
+    read_back = readjson(Quiver, IOBuffer(text))
+    @test (brewname(read_back), brewauthor(read_back), brewdate(read_back)) ==
+          ("Summer bitter", "Alice, Bob", "2026-05-08")
+    @test samebrew(named, read_back)
+    @test sprint(io -> writejson(io, read_back)) == text
+    # one of them alone, and the versions before the brew's line
+    only_date = single_batch()
+    brewdate!(only_date, "2026-05-08")
+    @test BrewQuiver.JSON.parse(sprint(io -> writejson(io, only_date)))["graph"]["metadata"]["brew"] ==
+          Dict("date" => "2026-05-08")
+    older = readjson(Quiver, joinpath(@__DIR__, "data", "single_batch_v2.json"))
+    @test (brewname(older), brewauthor(older), brewdate(older)) == ("", "", "")
 
     # the deprecated writer
     @test isfile(quietly(() -> write_beerjson(tempname() * ".json", res, q)))

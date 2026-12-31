@@ -93,3 +93,8 @@ The recipe has the mash steps, the boil (with its hop stand), the fermentation s
 additions with their timing, the water and the efficiency of the brew
 ([`brewhouse_efficiency`](@ref)). A recipe exported from a quiver and imported back (with
 the equipment of its kettle) brews to the same wort and beer.
+
+Its `author` and its `created` date are the brew's own ([`brewauthor`](@ref) and
+[`brewdate`](@ref)) unless they are given, as above; its name is the product's, so that the
+recipes of several products are told apart, so pass `name = brewname(q)` for the brew's own
+name.

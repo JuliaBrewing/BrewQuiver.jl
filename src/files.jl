@@ -6,7 +6,8 @@
 #
 #     {"graph": {
 #         "type": "brewquiver", "directed": true,
-#         "metadata": {"format": "BrewQuiver", "format_version": 3, "brewquiver_version": ...,
+#         "metadata": {"format": "BrewQuiver", "format_version": 4, "brewquiver_version": ...,
+#                      "brew": {"name": ..., "author": ..., "date": ...},   (optional)
 #                      "ingredients": {"fermentables": [...], "hop_varieties": [...], "cultures": [...]},
 #                      "equipment": {"<vessel>": {...}},
 #                      "computed": {"models": {...}, "brewquiver_version": ...}},   (optional)
@@ -22,7 +23,9 @@
 # `liquor` of the contents; still read)
 # 3: the `heat` of liquids and the `solids_heat` of contents (versions 1 and 2 have the
 # `temperature` of liquids, and the solids at that temperature; still read)
-const FORMAT_VERSION = 3
+# 4: the `"brew"` of the metadata, the brew's name, author and date (the earlier versions
+# have none, and a quiver read from them has no name; still read)
+const FORMAT_VERSION = 4
 
 # the units written, by name (a quantity is written in the unit of its type)
 const _UNITS = ("kg" => u"kg", "g" => u"g", "mg" => u"mg", "l" => u"L", "ml" => u"mL",
@@ -768,6 +771,7 @@ function _document_json(q::Quiver, res)
     push!(meta, "format" => _jstring("BrewQuiver"))
     push!(meta, "format_version" => _jint(FORMAT_VERSION))
     push!(meta, "brewquiver_version" => _jstring(_VERSION_WRITTEN))
+    _brew_into!(meta, q)
     push!(meta, "ingredients" => _ingredients_json(q))
     push!(meta, "equipment" => _equipment_json(q))
     _models_into!(meta, res)
@@ -779,6 +783,29 @@ function _document_json(q::Quiver, res)
     push!(graph, "edges" => _edges_json(q, order))
     return _jobject(["graph" => _jobject(graph)])
 end
+# the brew's name, author and date, written when it has any of them
+function _brew_into!(meta, q::Quiver)
+    info = q.info
+    isempty(info.name) && isempty(info.author) && isempty(info.date) && return nothing
+    o = Pair{String, JSONValue}[]
+    isempty(info.name) || push!(o, "name" => _jstring(info.name))
+    isempty(info.author) || push!(o, "author" => _jstring(info.author))
+    isempty(info.date) || push!(o, "date" => _jstring(info.date))
+    push!(meta, "brew" => _jobject(o))
+    return nothing
+end
+
+# the brew's name, author and date of the metadata of a file (none before version 4)
+function _read_brew!(q::Quiver, meta::JSONValue)
+    brew = _get(meta, "brew")
+    _isobject(brew) || return q
+    name, author, date = _get(brew, "name"), _get(brew, "author"), _get(brew, "date")
+    _is_null(name) || brewname!(q, _string(name))
+    _is_null(author) || brewauthor!(q, _string(author))
+    _is_null(date) || brewdate!(q, _string(date))
+    return q
+end
+
 _models_into!(meta, ::Nothing) = nothing
 function _models_into!(meta, res::BrewResult)
     o = Pair{String, JSONValue}[]
@@ -793,7 +820,8 @@ end
 
 Writes the quiver `q` as a JSON Graph Format (JGF) document: its nodes (with their initial
 contents, vessel, and the free data of [`nodeview`](@ref)), its arrows as edges, in order,
-its equipment, and its ingredients as BeerJSON catalogue records. With the brew `results` of
+its equipment, its ingredients as BeerJSON catalogue records, and the brew's own name,
+author and date when it has them (see [`brewname`](@ref)). With the brew `results` of
 `q`, each node also gets the values `computed` by it (volume, gravities, alcohol,
 bitterness, color, carbonation, temperature, and the mash pH of mashes), for other readers
 of the file; [`readjson`](@ref) ignores them, and they are computed again by [`brew`](@ref).
@@ -833,6 +861,7 @@ function _read_quiver(doc::JSONValue)
         "reads up to $FORMAT_VERSION"))
     ingredients = _read_ingredients(_get(meta, "ingredients"))
     q = Quiver()
+    _read_brew!(q, meta)
     for (name, e) in _entries(_get(meta, "equipment"))
         equip!(q, Symbol(name), _read(Vessel, e, ingredients))
     end

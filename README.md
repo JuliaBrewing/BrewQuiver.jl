@@ -60,6 +60,10 @@ the API reference.
 - **Models** (hop utilization, color, ABV, gravity conversion) come from BrewingFormulas and
   are chosen per brew: `brew(q; models = (bitterness = Rager(),))`, and a brew with any of
   them is the same code, so the choice is there in the browser too.
+- A quiver also holds **the brew's own line**: `brewname(q)`, `brewauthor(q)` and
+  `brewdate(q)`, each free text, with `brewname!(q, "Fuller's ESB")` and so on to set them.
+  The day of the brew is written as `"2026-05-08"`. The files of quivers keep them, and the
+  import of a BeerJSON recipe takes them from the recipe.
 
 ## BeerJSON recipes
 
@@ -77,7 +81,9 @@ res = brew(q)
 brewhouse_efficiency(res, q)    # 0.75, as in the recipe
 ```
 
-The volumes the recipe does not give are solved for its own targets: the sparge water for
+The recipe's name, its author (with its coauthor after it) and its `created` date become the
+brew's name, author and date. The volumes the recipe does not give are solved for its own
+targets: the sparge water for
 its pre-boil volume, the evaporation rate and the kettle loss for its batch size. An
 `equipment` (a BeerJSON `EquipmentType`) gives the grain absorption, dead spaces, losses and
 boil rate. With `BrewhouseEfficiency()`, the conversion of the mash is adjusted to the
@@ -168,7 +174,9 @@ bitterness — gives 0, and so does a lot that does not reach the product.
 
 BeerJSON recipes are linear, so a quiver is exported as one recipe per product, holding the
 shares of its lots: `recipe(res, q, product)`, `recipes(res, q)`, and
-`writejson(path, res, q)` for a BeerJSON document. A recipe exported from a quiver and
+`writejson(path, res, q)` for a BeerJSON document. Each recipe is by the brew's
+`brewauthor` and created on its `brewdate`; its name is the product's, so pass
+`name = brewname(q)` for the brew's own name. A recipe exported from a quiver and
 imported back (with the equipment of its kettle) brews to the same wort and beer.
 
 ## Files of quivers
@@ -176,7 +184,8 @@ imported back (with the equipment of its kettle) brews to the same wort and beer
 A quiver is saved and loaded with `writejson` and `readjson` (extending those of
 BeerJSON.jl), as a [JSON Graph Format](https://jsongraphformat.info) (JGF) document: its
 nodes, with their initial contents and vessel, its arrows as edges in order, its
-equipment, and its ingredients as BeerJSON catalogue records.
+equipment, its ingredients as BeerJSON catalogue records, and the brew's name, author and
+date.
 
 ```julia
 writejson("bitter.quiver.json", q; results = brew(q))

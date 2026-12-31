@@ -191,6 +191,14 @@ function _attenuation(x::BJ.CultureInformation)
     return (_bj_percent(range.minimum) + _bj_percent(range.maximum)) / 2
 end
 
+# who a recipe is by: its author, and its coauthor after it
+function _authors(r::BJ.RecipeType)
+    co = r.coauthor
+    (co === nothing || isempty(co)) && return r.author
+    isempty(r.author) && return co
+    return r.author * ", " * co
+end
+
 # --- Building quivers from recipes ---
 
 """
@@ -861,6 +869,9 @@ or else `stand_temperature`) and the time of the chilling; additions steeping af
 boil set the length of the stand. Miscellaneous and water additions are not used yet.
 Souring steps are not supported yet.
 
+The recipe's name, its author (with its coauthor after it) and its `created` date become the
+brew's own name, author and date (see [`brewname`](@ref)), which the files of quivers keep.
+
 Building the quiver of a recipe compiles to WebAssembly, except with a `library`: see
 "WebAssembly" in
 [CONTRIBUTING.md](https://github.com/JuliaBrewing/BrewQuiver.jl/blob/main/CONTRIBUTING.md).
@@ -918,6 +929,11 @@ function Quiver(r::BJ.RecipeType; equipment::Union{Nothing, BJ.EquipmentType} = 
     conversion = conv === nothing ? 0.95 : _fraction(_bj_percent(conv))
 
     q = Quiver()
+    # the brew's own line, as the recipe carries it (see `brewname`)
+    brewname!(q, r.name)
+    brewauthor!(q, _authors(r))
+    created = r.created
+    created === nothing || brewdate!(q, created)
     taken = Set{Symbol}()
 
     # the lots: one per ingredient, with a transfer per addition

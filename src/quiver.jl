@@ -17,6 +17,15 @@ struct Node
 end
 Node(initial::Contents, vessel) = Node(initial, vessel, Dict{String, Any}())
 
+# The brew's own name, author and date, held by a quiver and kept by its files: see
+# `brewname`, `brewauthor` and `brewdate`. Each one is free text, empty when not given.
+mutable struct BrewInfo
+    name::String
+    author::String
+    date::String
+end
+BrewInfo() = BrewInfo("", "", "")
+
 """
     Quiver()
 
@@ -26,6 +35,7 @@ arrows ([`AbstractArrow`](@ref)) are the processes between them: transfers, drai
 transformations. Several arrows may join the same two nodes.
 
 Build it with [`add!`](@ref) and [`connect!`](@ref), and compute it with [`brew`](@ref).
+It also holds the brew's own name, author and date; see [`brewname`](@ref).
 """
 struct Quiver{G}
     graph::G
@@ -35,6 +45,8 @@ struct Quiver{G}
     added::Base.RefValue{Int}
     # the equipment of the vessels, by name
     equipment::Dict{Symbol, Vessel}
+    # the brew's name, author and date
+    info::BrewInfo
 end
 
 # the weight of the arrows, for the algorithms of Graphs (not used: every arrow weighs 1)
@@ -45,7 +57,51 @@ _unit_weight(_) = 1.0
 Quiver() = Quiver(MetaGraph(DiGraph(), Dict{Int, Symbol}(), Dict{Symbol, Tuple{Int, Node}}(),
                             Dict{Tuple{Symbol, Symbol}, Vector{AbstractArrow}}(), nothing,
                             _unit_weight, 1.0),
-                  Dict{Symbol, Int}(), Ref(0), Dict{Symbol, Vessel}())
+                  Dict{Symbol, Int}(), Ref(0), Dict{Symbol, Vessel}(), BrewInfo())
+
+"""
+    brewname(q::Quiver)
+    brewname!(q::Quiver, name)
+
+The brew's own name, as `"Fuller's ESB"`, and setting it. It is empty when the brew has
+none, it is kept by the files of quivers, and the import of a BeerJSON recipe takes it from
+the recipe; see also [`brewauthor`](@ref) and [`brewdate`](@ref).
+
+```julia
+brewname!(q, "Fuller's ESB")
+```
+"""
+brewname(q::Quiver) = q.info.name
+brewname!(q::Quiver, name::AbstractString) = (q.info.name = String(name); q)
+
+"""
+    brewauthor(q::Quiver)
+    brewauthor!(q::Quiver, author)
+
+Who the brew is by, as one line of text (several brewers are separated by the caller, as
+`"Alice, Bob"`), and setting it; empty when not given. It is kept by the files of quivers,
+and the import of a BeerJSON recipe takes it from the recipe's author and coauthor.
+"""
+brewauthor(q::Quiver) = q.info.author
+brewauthor!(q::Quiver, author::AbstractString) = (q.info.author = String(author); q)
+
+"""
+    brewdate(q::Quiver)
+    brewdate!(q::Quiver, date)
+
+The day of the brew, as text, in the ISO 8601 form `"2026-05-08"`; empty when not given. It
+is kept by the files of quivers, and the import of a BeerJSON recipe takes it from the
+recipe's `created`, the only date BeerJSON carries. A `Dates.Date` is written as such a
+text.
+
+```julia
+brewdate!(q, "2026-05-08")
+brewdate!(q, Dates.today())
+```
+"""
+brewdate(q::Quiver) = q.info.date
+brewdate!(q::Quiver, date::AbstractString) = (q.info.date = String(date); q)
+brewdate!(q::Quiver, date) = brewdate!(q, string(date))
 
 Base.haskey(q::Quiver, label::Symbol) = haskey(q.graph, label)
 Base.getindex(q::Quiver, label::Symbol) = q.graph[label]

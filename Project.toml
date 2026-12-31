@@ -1,6 +1,6 @@
 name = "BrewQuiver"
 uuid = "118187b7-b799-44b0-b9bb-0e3bc43a37c1"
-version = "0.0.22"
+version = "0.0.23"
 authors = ["Ricardo Rosa <rmsrosa@gmail.com>"]
 
 [deps]
@@ -37,8 +37,9 @@ WasmTarget = "0.8.2"
 julia = "1.11"
 
 [extras]
+Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
 Logging = "56ddb016-857b-54e1-b83d-db4d58db5568"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["Logging", "Test"]
+test = ["Dates", "Logging", "Test"]

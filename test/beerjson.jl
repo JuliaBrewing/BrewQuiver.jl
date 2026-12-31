@@ -50,6 +50,11 @@ end
     q = quietly(() -> Quiver(r))
     res = brew(q)
 
+    # the brew's own line: the recipe's name, its author with its coauthor, and its date
+    @test brewname(q) == r.name
+    @test brewauthor(q) == "BIABrewer.info, Designed by Lloyd Powell"
+    @test brewdate(q) == r.created
+
     # one lot per ingredient, with a transfer per addition
     @test haskey(q, :pilsner_2_row_ger) && haskey(q, :vienna_malt) && haskey(q, :hallertauer)
     @test length(q[:hallertauer => :kettle]) == 2

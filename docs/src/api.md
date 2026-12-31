@@ -109,6 +109,9 @@ vessels
 predecessors
 descendants
 nodeview
+brewname
+brewauthor
+brewdate
 ```
 
 ## Equipment

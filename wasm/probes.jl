@@ -51,6 +51,9 @@ function build_quiver(pale_kg::Float64)
     connect!(q, [:priming_sugar] => :bottling)
     connect!(q, :beer => :bottling, Drain())
     connect!(q, :bottling => :bottles, Prime(sugar = CornSugar()))
+    brewname!(q, "Single batch")
+    brewauthor!(q, "BrewQuiver")
+    brewdate!(q, "2026-05-08")
     return q
 end
 
@@ -181,10 +184,11 @@ function recipe_of(json::String)
     return rs === nothing || isempty(rs) ? nothing : first(rs)
 end
 
-# a digest of a quiver: the number of its nodes and arrows, and the label, volume, mass and
-# temperature of each node
+# a digest of a quiver: the number of its nodes and arrows, the brew's own name, author and
+# date, and the label, volume, mass and temperature of each node
 function quiver_digest(q::Quiver)
     h = _hash(_hash(_FNV, Float64(length(nodes(q)))), Float64(length(arrows(q))))
+    h = _hash(_hash(_hash(h, brewname(q)), brewauthor(q)), brewdate(q))
     for n in nodes(q)
         c = q[n].initial
         h = _hash(_hash(h, String(n)), ustrip(u"L", volume(c)))

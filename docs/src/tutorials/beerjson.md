@@ -23,6 +23,13 @@ recipe.name
 q = Quiver(recipe; calibration = BrewhouseEfficiency())
 ```
 
+The quiver is named after the recipe, and carries its author and its `created` date as the
+brew's own ([`brewname`](@ref), [`brewauthor`](@ref), [`brewdate`](@ref)):
+
+```@example bj
+(brewname(q), brewauthor(q), brewdate(q))
+```
+
 Each ingredient became a lot, with an arrow per addition, timed as in the recipe; the mash
 steps became mash rests (and infusions, decoctions), the boil a [`Boil`](@ref), the
 fermentation steps [`Ferment`](@ref)s. The ingredient records convert to the working types
