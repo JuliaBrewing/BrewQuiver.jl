@@ -334,18 +334,25 @@ function _use_stage(t::Union{Nothing, BJ.TimingType})::Union{Nothing, Symbol}
     return _fail(() -> "the use $(repr(s)) of an addition is not known")
 end
 
-# The record of a [`Library`](@ref) that completes an addition, or `nothing`. The library
-# holds its ingredients behind their abstract type, by name, so reading one is a lookup by
-# the type of a value at run time: the WebAssembly build replaces `_library_record` with an
-# error (ext/BrewQuiverWasmTargetExt.jl) and builds a quiver without a library.
-_library_fermentable(::Nothing, name) = nothing
-_library_fermentable(lib, name) = _library_record(lib, Fermentable, name)
-_library_culture(::Nothing, name) = nothing
-_library_culture(lib, name) = _library_record(lib, Culture, name)
-function _library_record(lib, ::Type{T}, name) where {T <: AbstractIngredient}
-    haskey(lib.ingredients, name) || return nothing
-    i = lib.ingredients[name]
-    return i isa T ? i : nothing
+# The record of a [`Library`](@ref) that completes an addition, or `nothing` when the library
+# has none of that name (or there is no library). A library holds each kind of ingredient in
+# a container of its own, so each of these is a lookup of one concrete type, which the
+# WebAssembly build compiles (see "WebAssembly" in CONTRIBUTING.md). (`lib` is a `Library`,
+# whose type is defined after this file.)
+_library_fermentable(::Nothing, name::AbstractString) = nothing
+function _library_fermentable(lib, name::AbstractString)
+    haskey(lib.fermentables, name) || return nothing
+    return lib.fermentables[name]
+end
+_library_hop(::Nothing, name::AbstractString) = nothing
+function _library_hop(lib, name::AbstractString)
+    haskey(lib.hops, name) || return nothing
+    return lib.hops[name]
+end
+_library_culture(::Nothing, name::AbstractString) = nothing
+function _library_culture(lib, name::AbstractString)
+    haskey(lib.cultures, name) || return nothing
+    return lib.cultures[name]
 end
 
 # the amount of a culture: its mass, its count, or one unit when it is given by volume
@@ -388,7 +395,9 @@ function _additions(r::BJ.RecipeType, boil_time::MinQ, att::Union{Nothing, Float
                 _warn(() -> "the hop $(repr(a.name)) is given by volume; it is left out")
                 continue
             end
-            h, t = Hop(a), a.timing
+            # the form of the addition, or the one the library knows, or pellets
+            known = a.form === nothing ? _library_hop(library, a.name) : nothing
+            h, t = Hop(a; form = known === nothing ? nothing : known.form), a.timing
             stage = something(_use_stage(t), :boil)
             time = _bj_time(t.time)
             if stage === :mash                       # mash hops: taken as first wort hops
@@ -843,8 +852,9 @@ steeps after the boil, in a stand (see [`Boil`](@ref)); in the mash, the
 fermentation and the packaging, `time` counts forward from the start of the step
 ([`At`](@ref)), and an addition with only a `duration` stays until the end of the step.
 A [`Library`](@ref) given as `library` completes the additions with its records of the same
-name: the moisture of fermentables, and the attenuation of cultures that have none (after
-the attenuation of the recipe's gravities).
+name: the moisture of fermentables, the form of hops added without one (pellets otherwise),
+and the attenuation of cultures that have none (after the attenuation of the recipe's
+gravities).
 
 The water additions of the recipe give the [`WaterProfile`](@ref) of its water, and its
 miscellaneous additions of type "water agent" that name a brewing salt or acid (gypsum,
@@ -872,7 +882,7 @@ Souring steps are not supported yet.
 The recipe's name, its author (with its coauthor after it) and its `created` date become the
 brew's own name, author and date (see [`brewname`](@ref)), which the files of quivers keep.
 
-Building the quiver of a recipe compiles to WebAssembly, except with a `library`: see
+Building the quiver of a recipe compiles to WebAssembly, with a `library` as well: see
 "WebAssembly" in
 [CONTRIBUTING.md](https://github.com/JuliaBrewing/BrewQuiver.jl/blob/main/CONTRIBUTING.md).
 """

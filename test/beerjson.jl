@@ -106,6 +106,20 @@ end
     res = brew(quietly(() -> Quiver(saison)))
     @test apparent_attenuation(res[:beer]) ≈ apparent_attenuation(1.046u"sg", 1.010u"sg")
 
+    # an ingredient library completes what the additions do not carry: the form of a hop
+    # added without one, which the recipe itself takes as pellets (the saison's EKG)
+    leaf = Library()
+    push!(leaf, Hop("EKG"; alpha = 5u"percent", form = :leaf))
+    @test only(solids(quietly(() -> Quiver(saison))[:ekg].initial)).ingredient.form === :pellet
+    with_leaf = quietly(() -> Quiver(saison; library = leaf))
+    @test only(solids(with_leaf[:ekg].initial)).ingredient.form === :leaf
+    @test ibu(brew(with_leaf)[:beer]) < ibu(res[:beer])             # leaf hops are less bitter
+    # a library read from the text of a document completes it the same way
+    text = read(writejson(tempname() * ".json", leaf), String)
+    from_text = quietly(() -> Quiver(saison;
+                                     library = Library(BeerJSON.fromjsontext(BeerJSONParser, text))))
+    @test only(solids(from_text[:ekg].initial)).ingredient.form === :leaf
+
     # dry hops given as boil additions longer than the boil
     punk = sample_recipe("converted", "punk-ipa-2010-current.json")
     q = @test_logs (:warn, r"cultures without attenuation") (:warn, r"Chinook.*dry hop") match_mode = :any Quiver(punk)

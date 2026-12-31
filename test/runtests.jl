@@ -1369,6 +1369,25 @@ end
     @test only(solids(q[:pale_ale].initial)).ingredient.moisture == 0.06
     @test only(solids(q[:us_05].initial)).ingredient.attenuation ≈ 0.81
     @test only(solids(q[:burlington_ale].initial)).ingredient.attenuation ≈ 0.75   # the default
+
+    # each kind in a container of its own, and a name is one ingredient's, of any kind
+    lib = Library()
+    push!(lib, pale; stock = 1u"kg")
+    push!(lib, goldings)
+    push!(lib, ale)
+    @test (length(lib.fermentables), length(lib.hops), length(lib.cultures)) == (1, 1, 1)
+    @test length(lib) == 3 && keys(lib) == ["East Kent Goldings", "English ale", "Pale ale malt"]
+    push!(lib, Hop("Pale ale malt"; alpha = 5u"percent"))
+    @test length(lib) == 3 && lib["Pale ale malt"] isa Hop && stock(lib, "Pale ale malt") === nothing
+    @test isempty(lib.fermentables)
+    # a library holds fermentables, hops and cultures
+    @test_throws ArgumentError push!(lib, Salt(Gypsum()))
+
+    # a library read from the text of a document, as a web version reads it
+    text = read(writejson(tempname() * ".json", lib), String)
+    from_text = Library(BeerJSON.fromjsontext(BeerJSON.BeerJSONParser, text))
+    @test keys(from_text) == keys(lib) && from_text["Pale ale malt"] isa Hop
+    @test stock(from_text, "English ale") === nothing
 end
 
 @testset "Deprecated names" begin

@@ -141,7 +141,10 @@ writejson("my_ingredients.json", lib)
 ```
 
 `Quiver(recipe; library = lib)` completes the additions of a recipe with the records of the
-library of the same name: the moisture of fermentables, and the attenuation of cultures.
+library of the same name: the moisture of fermentables, the form of hops added without one,
+and the attenuation of cultures. A library holds each kind of ingredient in a container of
+its own, so a library read from the text of a BeerJSON document completes an import in the
+browser as it does natively.
 
 ## Provenance and export
 
@@ -304,9 +307,9 @@ The brewing path (building a quiver, from a BeerJSON recipe too, `brew`, `rebrew
 [WasmTarget.jl](https://github.com/GroupTherapyOrg/WasmTarget.jl), for a web version running
 the engine in the browser, with the same results as native Julia. The probes in `wasm/`
 check it, in CI. Arrows and other types defined outside BrewQuiver work natively only, and
-so do targets with measures or units other than those by name (see `Target`), an ingredient
-`library` and writing a BeerJSON document. See "WebAssembly" in
-[CONTRIBUTING.md](CONTRIBUTING.md).
+so do targets with measures or units other than those by name (see `Target`), the counts of
+yeast packs in the inventory of a library, and writing a BeerJSON document. See
+"WebAssembly" in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## References
 
