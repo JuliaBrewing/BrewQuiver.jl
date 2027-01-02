@@ -24,7 +24,7 @@ without a file system (the probes `p14` and `p15`), with an ingredient library r
 the text of another document (`p17`). A [`Library`](src/library.jl) holds the fermentables,
 the hops and the cultures each in a `Dict` of its own, read by a method of its own
 (`_library_fermentable`, `_library_hop`, `_library_culture` in `src/beerjson.jl`), and the
-stock in a `Stock`, one type for a mass, a volume or a count: a container of values behind
+stock in a `Stock`, one type for a mass, a volume or a count: a `Dict` of values behind
 their abstract type, or of `Any`, would be a lookup the build cannot resolve. One thing of
 that importer is native only: the quantities of the document are read by the tables of
 `src/beerjson.jl` (`_bj_volume`, `_bj_mass`, ... , one function per dimension, each returning

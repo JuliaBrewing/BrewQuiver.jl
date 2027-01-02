@@ -34,7 +34,7 @@ hop and culture records (with their inventory) are loaded in order.
 [`consume!`](@ref).
 """
 struct Library
-    # each kind in a container of its own, read by a method of its own, so that a library
+    # each kind in a `Dict` of its own, read by a method of its own, so that a library
     # reaches the WebAssembly build (see "WebAssembly" in CONTRIBUTING.md)
     fermentables::Dict{String, Fermentable}
     hops::Dict{String, Hop}
