@@ -142,9 +142,9 @@ writejson("my_ingredients.json", lib)
 
 `Quiver(recipe; library = lib)` completes the additions of a recipe with the records of the
 library of the same name: the moisture of fermentables, the form of hops added without one,
-and the attenuation of cultures. A library holds each kind of ingredient in a container of
-its own, so a library read from the text of a BeerJSON document completes an import in the
-browser as it does natively.
+and the attenuation of cultures. A library holds each kind of ingredient by name in a
+dictionary of its own, so a library read from the text of a BeerJSON document completes an
+import in the browser as it does natively.
 
 ## Provenance and export
 

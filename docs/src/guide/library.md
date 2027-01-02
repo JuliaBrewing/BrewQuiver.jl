@@ -6,7 +6,7 @@ q = single_batch()
 ```
 
 A [`Library`](@ref) holds ingredients by name, with what is in stock: the fermentables, the
-hops and the cultures each in a container of their own. It is loaded from the fermentable,
+hops and the cultures each in a dictionary of their own. It is loaded from the fermentable,
 hop and culture records of BeerJSON files (with their inventory), or built with `push!`:
 
 ```@example lib

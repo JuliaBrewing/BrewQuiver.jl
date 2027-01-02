@@ -1370,7 +1370,7 @@ end
     @test only(solids(q[:us_05].initial)).ingredient.attenuation ≈ 0.81
     @test only(solids(q[:burlington_ale].initial)).ingredient.attenuation ≈ 0.75   # the default
 
-    # each kind in a container of its own, and a name is one ingredient's, of any kind
+    # each kind in a dictionary of its own, and a name is one ingredient's, of any kind
     lib = Library()
     push!(lib, pale; stock = 1u"kg")
     push!(lib, goldings)

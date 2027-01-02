@@ -336,7 +336,7 @@ end
 
 # The record of a [`Library`](@ref) that completes an addition, or `nothing` when the library
 # has none of that name (or there is no library). A library holds each kind of ingredient in
-# a container of its own, so each of these is a lookup of one concrete type, which the
+# a `Dict` of its own, so each of these is a lookup of one concrete type, which the
 # WebAssembly build compiles (see "WebAssembly" in CONTRIBUTING.md). (`lib` is a `Library`,
 # whose type is defined after this file.)
 _library_fermentable(::Nothing, name::AbstractString) = nothing
